@@ -1,0 +1,9 @@
+# Local caches, backups, and build artifacts
+cache/
+backup-*/
+SlotKing.zip
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

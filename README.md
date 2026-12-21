@@ -1,1 +1,22 @@
 # SlotKing
+
+Best-in-Slot (BiS) gear browser for **World of Warcraft: Forever** (`1.60.1`), styled after the in-game Character PaperDoll.
+
+## Features
+- **PaperDoll + Side List UI:** Click any gear slot on your character to filter the BiS list, or view `All Slots` to scroll everything.
+- **Multi-Source Comparison:** Switch between `wowtbc.gg` (default: Pre-Raid, Pre-Raid Realistic, Phase 1 T1) and `Wowhead Forever` (Phase 1).
+- **All 9 Classes & 30 Specs/Builds:** Defaults to your current character's class and spec, with quick icon switching to inspect any other class or build.
+- **Interactive Tooltips & Ownership Status:** Hover any item to see its tooltip, drop source/location, stat comparison against your equipped gear, and whether you already have it equipped or in your bags.
+- **One-Click Minimap Button:** Left-click to toggle SlotKing, right-click for the diagnostic log, drag to reposition around the minimap.
+
+## Slash Commands
+- `/slotking` or `/sking` — Toggle SlotKing
+- `/slotking minimap` — Show or hide the minimap button
+- `/slotking log` — Open the copyable diagnostic log window
+- `/slotking test` — Run the built-in self-test
+- `/slotking help` — List all commands
+
+## Updating BiS Data
+```bash
+python3 tools/update_data.py --refresh
+```

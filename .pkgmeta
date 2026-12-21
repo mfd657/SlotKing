@@ -1,0 +1,16 @@
+package-as: SlotKing
+
+move-folders:
+  SlotKing/addon/SlotKing: SlotKing
+
+ignore:
+  - .github
+  - .gitignore
+  - .pkgmeta
+  - README.md
+  - tools
+  - test
+  - cache
+  - backup-pre-debug
+  - backup-pre-allclasses
+  - SlotKing.zip
