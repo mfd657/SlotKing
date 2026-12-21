@@ -1,0 +1,271 @@
+-- Minimal WoW API mock for loading SlotKing under Lua 5.1
+local frames = {}; MOCK_FRAMES = frames
+_G = _G or getfenv(0)
+
+local Frame = {}
+Frame.__index = function(t, k)
+    local v = rawget(Frame, k)
+    if v ~= nil then return v end
+    return function() end
+end
+
+function Frame:SetScript(name, fn) self.scripts[name] = fn end
+function Frame:GetScript(name) return self.scripts[name] end
+function Frame:RegisterEvent(e) self.events[e] = true end
+function Frame:Show() self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
+function Frame:Hide() local was = self.shown; self.shown = false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end
+function Frame:IsShown() return self.shown end
+function Frame:IsVisible() return self.shown end
+function Frame:SetSize(w, h) self.w, self.h = w, h end
+function Frame:SetWidth(w) self.w = w end
+function Frame:SetHeight(h) self.h = h end
+function Frame:GetWidth() return self.w or 100 end
+function Frame:GetHeight() return self.h or 100 end
+function Frame:GetFrameLevel() return 1 end
+function Frame:SetPoint(...) self.points = {...} end
+function Frame:GetPoint() return "CENTER", UIParent, "CENTER", 0, 0 end
+function Frame:CreateFontString() return setmetatable({ shown = true, scripts = {}, events = {} }, Frame) end
+function Frame:CreateTexture() return setmetatable({ shown = true, scripts = {}, events = {} }, Frame) end
+function Frame:SetBackdrop() end
+function Frame:SetText(t) self.text = t end
+function Frame:GetText() return self.text or "" end
+function Frame:IsOwned() return true end
+function Frame:SetFocus() self.focused = true end
+function Frame:HighlightText() self.highlighted = true end
+function Frame:GetVerticalScroll() return 0 end
+function Frame:SetShown(v) if v then self:Show() else self:Hide() end end
+function Frame:GetCenter() return rawget(self, "cx") or 500, rawget(self, "cy") or 500 end
+function Frame:GetEffectiveScale() return 1 end
+function Frame:ClearAllPoints() self.points = nil end
+function Frame:SetTexture(t) self.texture = t end
+
+MOCK_FAIL_CREATE = false
+
+function CreateFrame(kind, name, parent, template)
+    if MOCK_FAIL_CREATE and name == "SlotKingMainFrame" then error("mock create failure") end
+    local f = setmetatable({ kind = kind, name = name, parent = parent, template = template, shown = true, scripts = {}, events = {}, w = 100, h = 100 }, Frame)
+    if template == "BackdropTemplate" then f.SetBackdrop = Frame.SetBackdrop end
+    if name then _G[name] = f end; frames[#frames + 1] = f
+    return f
+end
+
+UIParent = CreateFrame("Frame", "UIParent")
+DEFAULT_CHAT_FRAME = { AddMessage = function(self, m) print("CHAT: " .. m) end }
+UISpecialFrames = {}
+NUM_BAG_SLOTS = 4
+WOW_PROJECT_ID = 18
+WOW_PROJECT_CAMELOT = 18
+GameFontNormal = {}; GameFontHighlightSmall = {}; ChatFontNormal = {}
+
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+tinsert = table.insert
+function strtrim(s) return (string.gsub(s, "^%s*(.-)%s*$", "%1")) end
+
+function GetBuildInfo() return "1.60.1", "71427", "Dec 10 2026", 16001 end
+C_AddOns = { GetAddOnMetadata = function(n, k) return "0.1.0" end }
+function UnitClass() return "Paladin", "PALADIN", 2 end
+function UnitLevel() return 60 end
+function UnitName() return "Joe" end
+function UnitFactionGroup() return "Alliance" end
+C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+C_Traits = {
+    GetConfigInfo = function(id) return { treeIDs = { 790 } } end,
+    GetGroupDisplayInfoByTreeID = function(t) return { { groupID = 1, displayName = "Holy", orderIndex = 1 }, { groupID = 2, displayName = "Protection", orderIndex = 2 }, { groupID = 3, displayName = "Retribution", orderIndex = 3 } } end,
+    GetGroupCurrencyInfo = function(c, g) return { { groupID = 1, currencyInfos = { { spent = 31 } } }, { groupID = 2, currencyInfos = { { spent = 5 } } } } end,
+}
+local equipped = { [1] = 226981, [5] = 12960, [16] = 2243 }
+function GetInventoryItemID(u, s) return equipped[s] end
+function GetInventoryItemTexture(u, s) return equipped[s] and 12345 or nil end
+function GetInventoryItemQuality(u, s) return equipped[s] and 4 or nil end
+function GetInventoryItemLink(u, s) return nil end
+C_Container = {
+    GetContainerNumSlots = function(b) return 16 end,
+    GetContainerItemID = function(b, s) return (b == 0 and s == 1) and 278453 or nil end,
+}
+C_Item = {
+    GetItemInfo = function(id) return "Item " .. id, "link", 4, 60, 60, "Armor", "Cloth", 1, "INVTYPE_HEAD", 999, 0 end,
+    GetItemInfoInstant = function(id) return id, "Armor", "Cloth", "INVTYPE_HEAD", 555, 4, 1 end,
+    GetItemIconByID = function(id) return 555 end,
+}
+Item = { CreateFromItemID = function(self, id) return { ContinueOnItemLoad = function() end, GetItemName = function() return "Item " .. id end, GetItemQuality = function() return 4 end, GetItemIcon = function() return 555 end } end }
+GameTooltip = CreateFrame("GameTooltip", "GameTooltip")
+GameTooltip_ShowCompareItem = function() end
+function SetPortraitTexture() end
+MOCK_CURSOR = { 500, 500 }
+function GetCursorPosition() return MOCK_CURSOR[1], MOCK_CURSOR[2] end
+function GetTime() return 123.45 end
+CLASS_ICON_TCOORDS = {}
+Minimap = CreateFrame("Minimap", "Minimap")
+Minimap:SetSize(140, 140)
+SlashCmdList = {}
+
+local ns = {}
+local dir = "/workspace/SlotKing/addon/SlotKing/"
+-- Load in TOC order
+local files = {}
+for line in io.lines(dir .. "SlotKing.toc") do
+    local f = line:match("^%s*([^#%s].-) [%s]*$") or line:match("^%s*([^#%s].-)%s*$")
+    if f and f:match("%.lua$") then files[#files+1] = (f:gsub("\\", "/")) end
+end
+print("TOC files:", #files, table.concat(files, ", "))
+for _, f in ipairs(files) do
+    local chunk = assert(loadfile(dir .. f))
+    chunk("SlotKing", ns)
+end
+
+local errors = 0
+local function fire(event, ...)
+    for _, f in ipairs(MOCK_FRAMES) do
+        if f.events[event] and f.scripts.OnEvent then
+            local ok, err = pcall(f.scripts.OnEvent, f, event, ...)
+            if not ok then errors = errors + 1; print("EVENT ERROR", event, err) end
+        end
+    end
+end
+
+fire("ADDON_LOADED", "SlotKing")
+fire("PLAYER_LOGIN")
+fire("PLAYER_ENTERING_WORLD", true, false)
+
+local slash = SlashCmdList["SLOTKING"]
+local checks, fails = 0, 0
+local function expect(cond, msg)
+    checks = checks + 1
+    if not cond then fails = fails + 1; print("FAIL:", msg) end
+end
+
+-- Minimap button
+local mm = SlotKingMinimapButton
+expect(mm ~= nil, "minimap button created")
+expect(mm and mm.icon and mm.icon.texture == "Interface\\Icons\\INV_Crown_01", "crown icon")
+expect(mm and mm.border and mm.border.texture == "Interface\\Minimap\\MiniMap-TrackingBorder", "border texture")
+local p = mm.points
+print(string.format("minimap default point: %s %s %.1f %.1f (expect bottom-left, angle 220)", tostring(p[1]), tostring(p[3]), p[4], p[5]))
+expect(p[4] < 0 and p[5] < 0, "default position bottom-left")
+
+-- left click toggles main frame
+expect(not SlotKingMainFrame:IsShown(), "main hidden initially")
+mm.scripts.OnClick(mm, "LeftButton")
+expect(SlotKingMainFrame:IsShown(), "left-click opens main")
+mm.scripts.OnClick(mm, "LeftButton")
+expect(not SlotKingMainFrame:IsShown(), "left-click closes main")
+-- right click opens log
+mm.scripts.OnClick(mm, "RightButton")
+expect(SlotKingLogFrame and SlotKingLogFrame:IsShown(), "right-click opens log")
+SlotKingLogFrame:Hide()
+-- tooltip
+mm.scripts.OnEnter(mm)
+-- drag to angle 45 (cursor up-right of minimap center)
+MOCK_CURSOR = { 560, 560 }
+mm.scripts.OnDragStart(mm)
+mm.scripts.OnUpdate(mm)
+mm.scripts.OnDragStop(mm)
+print("drag saved angle:", SlotKingDB.minimap.angle)
+expect(math.abs(SlotKingDB.minimap.angle - 45) < 0.01, "drag saves angle 45")
+mm.scripts.OnClick(mm, "LeftButton")
+expect(not SlotKingMainFrame:IsShown(), "click after drag does not toggle")
+p = mm.points
+expect(p[4] > 0 and p[5] > 0, "drag moved to top-right")
+-- slash toggle
+slash("minimap")
+expect(SlotKingDB.minimap.hide == true and not mm:IsShown(), "/slotking minimap hides")
+slash("minimap")
+expect(not SlotKingDB.minimap.hide and mm:IsShown(), "/slotking minimap shows")
+slash("help")
+
+-- Iterate every class / spec / source / phase
+local B = ns.Browser
+local views, emptyViews = 0, 0
+local rangedLabels = {}
+for _, classFile in ipairs(ns.CLASS_ORDER) do
+    local cInfo = ns.CLASSES[classFile]
+    B.callbacks.onClassSelect(classFile)
+    expect(ns.MainFrame.state.selectedClass == classFile, "class select " .. classFile)
+    local visible = 0
+    for i, btn in ipairs(B.specButtons) do if btn:IsShown() and btn.specKey then visible = visible + 1 end end
+    expect(visible == #cInfo.specs, string.format("spec buttons visible for %s: %d/%d", classFile, visible, #cInfo.specs))
+    for _, sp in ipairs(cInfo.specs) do
+        B.callbacks.onSpecSelect(sp.key)
+        expect(ns.MainFrame.state.selectedSpec == sp.key, "spec select " .. classFile .. "/" .. sp.key)
+        for _, src in ipairs(ns.Data.SourceOrder) do
+            B.callbacks.onSourceSelect(src)
+            local phases = ns.GetAvailablePhases(classFile, sp.key, src)
+            for _, ph in ipairs(phases) do
+                B.callbacks.onPhaseSelect(ph.id)
+                local st = ns.MainFrame.state
+                expect(st.selectedSource == src and st.selectedPhase == ph.id, "source/phase " .. src .. "/" .. ph.id)
+                ns.MainFrame:Refresh(true)
+                ns.PaperDoll:RefreshModel()
+                views = views + 1
+                local data = ns.Data.Rankings[classFile][sp.key][src][ph.id]
+                expect(data ~= nil, "data exists " .. classFile .. sp.key .. src .. ph.id)
+                -- slot filter each slot
+                for _, s in ipairs(ns.SLOT_LIST) do
+                    st.selectedSlot = s.key
+                    ns.MainFrame:Refresh(false)
+                end
+                st.selectedSlot = "ALL"
+                ns.MainFrame:Refresh(false)
+                local n = 0
+                for _, entries in pairs(data or {}) do n = n + #entries end
+                if n == 0 then emptyViews = emptyViews + 1 end
+            end
+        end
+    end
+    rangedLabels[#rangedLabels+1] = classFile .. "=" .. ns.GetSlotLabel("RANGED", classFile)
+end
+print("views rendered:", views, "empty:", emptyViews)
+print("slot18 labels:", table.concat(rangedLabels, ", "))
+
+-- Phase switch check: wowtbc pre_raid -> wowhead should fall back to phase1
+B.callbacks.onClassSelect("MAGE"); B.callbacks.onSpecSelect("Frost")
+B.callbacks.onSourceSelect("wowtbc"); B.callbacks.onPhaseSelect("pre_raid")
+expect(ns.MainFrame.state.selectedPhase == "pre_raid", "pre_raid selectable on wowtbc")
+B.callbacks.onSourceSelect("wowhead")
+expect(ns.MainFrame.state.selectedPhase == "phase1", "wowhead falls back to phase1")
+B.callbacks.onSourceSelect("wowtbc")
+
+-- Invalid spec from another class gets normalized
+ns.MainFrame.state.selectedClass = "DRUID"; ns.MainFrame.state.selectedSpec = "Holy"
+ns.MainFrame:Refresh(true)
+expect(ns.MainFrame.state.selectedSpec == "Balance", "invalid spec normalized")
+
+-- Spec detection across classes
+local trees = {
+    WARRIOR = {"Arms", "Fury", "Protection"}, PALADIN = {"Holy", "Protection", "Retribution"},
+    HUNTER = {"Beast Mastery", "Marksmanship", "Survival"}, ROGUE = {"Assassination", "Combat", "Subtlety"},
+    PRIEST = {"Discipline", "Holy", "Shadow"}, SHAMAN = {"Elemental", "Enhancement", "Restoration"},
+    MAGE = {"Arcane", "Fire", "Frost"}, WARLOCK = {"Affliction", "Demonology", "Destruction"},
+    DRUID = {"Balance", "Feral Combat", "Restoration"},
+}
+local savedUC = UnitClass
+for classFile, names in pairs(trees) do
+    for idx = 1, 3 do
+        UnitClass = function() return classFile, classFile, 1 end
+        C_Traits.GetGroupDisplayInfoByTreeID = function() return { { groupID = 1, displayName = names[1], orderIndex = 1 }, { groupID = 2, displayName = names[2], orderIndex = 2 }, { groupID = 3, displayName = names[3], orderIndex = 3 } } end
+        C_Traits.GetGroupCurrencyInfo = function() local t = {}; for g = 1, 3 do t[g] = { groupID = g, currencyInfos = { { spent = (g == idx) and 31 or 0 } } } end return t end
+        local spec = ns.PlayerState:DetectPlayerSpec()
+        local expected
+        for _, sp in ipairs(ns.CLASSES[classFile].specs) do if sp.treeIndex == idx and sp.autoDetect ~= false then expected = sp.key end end
+        expect(spec == expected, string.format("detect %s tree %d -> %s (expected %s)", classFile, idx, tostring(spec), tostring(expected)))
+        -- login as that class and init UI
+        fire("PLAYER_TALENT_UPDATE")
+        ns.MainFrame:InitStateFromPlayer()
+        expect(ns.MainFrame.state.selectedClass == classFile and ns.MainFrame.state.selectedSpec == expected, "init state " .. classFile)
+        SlotKingMainFrame:Show()
+        ns.MainFrame:Refresh(true)
+        SlotKingMainFrame:Hide()
+    end
+end
+UnitClass = savedUC
+
+-- Self test
+local passed, failed = ns.Debug:RunSelfTest()
+print("self-test:", passed, "passed,", failed, "failed")
+expect(failed == 0, "self test 0 failures")
+for _, line in ipairs(ns.Debug.buffer) do
+    if line:find("SelfTest") and line:find("Data tables") then print(line) end
+    if line:find("ERROR") then errors = errors + 1; print("LOG ERROR:", line) end
+end
+
+print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
