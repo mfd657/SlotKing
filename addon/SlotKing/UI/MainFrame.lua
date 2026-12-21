@@ -164,6 +164,15 @@ function MainFrame:Create()
     end)
     self.logButton = logBtn
 
+    -- Per-spec "BIS List Last Updated on: <Date>" (centered in the title bar, clear of
+    -- the title on the left and the Log / close buttons on the right)
+    local lastUpdatedText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lastUpdatedText:SetPoint("CENTER", titleBar, "CENTER", 0, 0)
+    lastUpdatedText:SetJustifyH("CENTER")
+    lastUpdatedText:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
+    lastUpdatedText:SetText("BIS List Last Updated on: Unknown")
+    self.lastUpdatedText = lastUpdatedText
+
     self.frame = f
 
     -- Left Panel: Character PaperDoll
@@ -261,11 +270,24 @@ function MainFrame:InitStateFromPlayer()
     end
 end
 
+function MainFrame:UpdateLastUpdatedText()
+    if not self.lastUpdatedText then
+        return
+    end
+    local st = self.state
+    local dateStr = "Unknown"
+    if ns.GetSpecLastUpdated then
+        dateStr = ns.GetSpecLastUpdated(st.selectedSource, st.selectedClass, st.selectedSpec) or "Unknown"
+    end
+    self.lastUpdatedText:SetText("BIS List Last Updated on: " .. tostring(dateStr))
+end
+
 function MainFrame:Refresh(resetScroll)
     if not self.frame then
         return
     end
     self:NormalizeState()
+    self:UpdateLastUpdatedText()
     if ns.Debug then
         ns.Debug:SafeCall("PaperDoll:Refresh", ns.PaperDoll.Refresh, ns.PaperDoll, self.state)
         ns.Debug:SafeCall("Browser:Refresh", ns.Browser.Refresh, ns.Browser, self.state, resetScroll)
