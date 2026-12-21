@@ -269,3 +269,51 @@ for _, line in ipairs(ns.Debug.buffer) do
 end
 
 print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
+
+-- Per-spec "BIS List Last Updated on: <Date>"
+local luChecks0 = fails
+local datePat = "^%a%a%a %d?%d, %d%d%d%d$"
+for _, src in ipairs({ "wowtbc", "wowhead" }) do
+    local n = 0
+    for _, classFile in ipairs(ns.CLASS_ORDER) do
+        for _, sp in ipairs(ns.CLASSES[classFile].specs) do
+            n = n + 1
+            local d = ns.GetSpecLastUpdated(src, classFile, sp.key)
+            expect(type(d) == "string" and d ~= "" and d ~= "Unknown" and d:match(datePat) ~= nil,
+                "lastUpdated valid " .. src .. " " .. classFile .. ":" .. sp.key .. " -> " .. tostring(d))
+            -- data exists for the spec on this source
+            local r = ns.Data.Rankings[classFile] and ns.Data.Rankings[classFile][sp.key]
+            expect(r and r[src] ~= nil, "rankings exist " .. src .. " " .. classFile .. ":" .. sp.key)
+        end
+    end
+    expect(n == 30, "30 specs checked for " .. src .. " (got " .. n .. ")")
+end
+expect(ns.GetSpecLastUpdated("wowtbc", "DRUID", "NoSuchSpec") == "Unknown", "missing spec -> Unknown")
+expect(ns.GetSpecLastUpdated("nosuch", "DRUID", "Balance") == "Unknown", "missing source -> Unknown")
+expect(ns.GetSpecLastUpdated(nil, nil, nil) == "Unknown", "nil args -> Unknown")
+
+local MF = ns.MainFrame
+SlotKingMainFrame:Show()
+expect(MF.lastUpdatedText ~= nil, "last-updated label created")
+local labelChecks = 0
+for _, classFile in ipairs(ns.CLASS_ORDER) do
+    ns.Browser.callbacks.onClassSelect(classFile)
+    for _, sp in ipairs(ns.CLASSES[classFile].specs) do
+        ns.Browser.callbacks.onSpecSelect(sp.key)
+        for _, src in ipairs(ns.Data.SourceOrder) do
+            ns.Browser.callbacks.onSourceSelect(src)
+            local got = MF.lastUpdatedText and MF.lastUpdatedText:GetText() or ""
+            local want = "BIS List Last Updated on: " .. ns.GetSpecLastUpdated(src, classFile, sp.key)
+            expect(got == want, "label " .. classFile .. "/" .. sp.key .. "/" .. src .. ": '" .. got .. "' expected '" .. want .. "'")
+            labelChecks = labelChecks + 1
+        end
+    end
+end
+ns.Browser.callbacks.onClassSelect("DRUID"); ns.Browser.callbacks.onSpecSelect("Balance"); ns.Browser.callbacks.onSourceSelect("wowhead")
+print("sample label (DRUID Balance, wowhead):", MF.lastUpdatedText:GetText())
+ns.Browser.callbacks.onSourceSelect("wowtbc")
+print("sample label (DRUID Balance, wowtbc):", MF.lastUpdatedText:GetText())
+print("last-updated label checks:", labelChecks)
+SlotKingMainFrame:Hide()
+
+print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
