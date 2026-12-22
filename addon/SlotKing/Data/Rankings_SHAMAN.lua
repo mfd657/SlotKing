@@ -1874,6 +1874,7 @@ ns.Data.Rankings["SHAMAN"]["Restoration"] = {
             ["FEET"] = {
                 { id = 274217, rank = "BiS" },
                 { id = 227015, rank = "Great" },
+                { id = 13954, rank = "Great" },
                 { id = 13282, rank = "Great" },
                 { id = 18507, rank = "Great" },
             },
@@ -1890,6 +1891,7 @@ ns.Data.Rankings["SHAMAN"]["Restoration"] = {
                 { id = 272439, rank = "BiS" },
                 { id = 11819, rank = "Great" },
                 { id = 11832, rank = "Great" },
+                { id = 18471, rank = "Great" },
                 { id = 12930, rank = "Great" },
                 { id = 249473, rank = "Great" },
             },
@@ -1905,8 +1907,14 @@ ns.Data.Rankings["SHAMAN"]["Restoration"] = {
             },
             ["OFFHAND"] = {
                 { id = 19312, rank = "BiS" },
+                { id = 279262, rank = "BiS" },
+                { id = 278405, rank = "Great" },
                 { id = 15805, rank = "Great" },
                 { id = 11928, rank = "Great" },
+                { id = 18523, rank = "Great" },
+                { id = 276879, rank = "Good" },
+                { id = 276754, rank = "Good" },
+                { id = 14528, rank = "Good" },
             },
             ["RANGED"] = {
                 { id = 249398, rank = "BiS" },
