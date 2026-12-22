@@ -2,7 +2,7 @@
 ## Title: |cFFD4AF37SlotKing|r
 ## Notes: Best in Slot gear browser with PaperDoll preview, multi-source & phase selector, and equipped item comparison for WoW: Forever.
 ## Author: Joe & Alfred
-## Version: 0.2.1
+## Version: 0.2.2
 ## X-Curse-Project-ID: 1892818
 ## Category: Loot
 ## SavedVariables: SlotKingDB
