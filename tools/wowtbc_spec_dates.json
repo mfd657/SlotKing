@@ -4,84 +4,84 @@
     "lastUpdated": "Dec 21, 2026"
   },
   "DRUID:FeralDPS": {
-    "hash": "14fe2209a3c6f994e20ffd4d50bb70ce2519bb663a2b37ae16e9f50d29b39caf",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "3fced21e48ae76f48ee0fe8f483f1c45e72200babe34a8e023f9863f9797ed97",
+    "lastUpdated": "Dec 23, 2026"
   },
   "DRUID:FeralTank": {
-    "hash": "e3bb56bf483939694c652776423be53e6fba42f6a2ae1416fe05b3d06c646de0",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "00e2f6d17e810b5c85564d8bd381b7c0b6e138916363568965b0e8f9f1cab900",
+    "lastUpdated": "Dec 23, 2026"
   },
   "DRUID:Restoration": {
-    "hash": "9cd023d72abf278b5003838801561aaed5a17d4d9444f7019e2896cde254b77b",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "85ad0c4f671e1d6c402fb701e99387f55f9838bb1ce0cf48faae19a98219fdb9",
+    "lastUpdated": "Dec 23, 2026"
   },
   "HUNTER:BeastMastery": {
-    "hash": "151a3925a687167dde686337cd1697feb7fbf3be6e0c1108e201749108a0c1cf",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "ddb2e37593a959541fb30c9ece239bf16d4855f24ba6d16d2556f55743af5feb",
+    "lastUpdated": "Dec 23, 2026"
   },
   "HUNTER:Marksmanship": {
-    "hash": "47659cca4290563c7eaf281e829f7937b5841ba1abe86f4edf78f14f664434e8",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "fb5c246ce2e5982edb0966672f91e1caf8c2632d88acd5b6893623d5a6d19d6e",
+    "lastUpdated": "Dec 23, 2026"
   },
   "HUNTER:Survival": {
-    "hash": "87c3064cd3d1b5bfd1e28f0287b4feac23234686e41285a8f2f9ce79d6c65458",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "65f890fcb04f3220439e339cda6466a4a3f17a6be9ff872b5a70398fa5eeedee",
+    "lastUpdated": "Dec 23, 2026"
   },
   "HUNTER:SurvivalMelee": {
-    "hash": "e55a8741f131b1bc8fae91379cbe20638f23121e49640d94ba970527aad94c36",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "30b82b2a08f10f02f4ae9a87ce2baeae078ba377d0b422b3509d0ce66cfff1be",
+    "lastUpdated": "Dec 23, 2026"
   },
   "MAGE:Arcane": {
-    "hash": "7eb05d816d32956d61526cf4a15c1f7e65054e7edcab754d4952db849255f2c1",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "5e4fc15f436e8df8c5364fd364f236746073dcf52cf1d6730bfb5336733bd934",
+    "lastUpdated": "Dec 23, 2026"
   },
   "MAGE:Fire": {
-    "hash": "9c6b0f64b6911c6196433a6f3af4901fa00891a1f088b1aab2f2fd031e6ec89c",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "b3d05b785a0f55e861a23f223d7f92f0f0f380c6bc4694db29405bacb4b3b377",
+    "lastUpdated": "Dec 23, 2026"
   },
   "MAGE:Frost": {
-    "hash": "7b70358a5b4497261fbc09ac9a4168989ae0cdd1ac18510adf78113a0504e58c",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "499210e5d4fbf413382e3b433dbe7469c61f8dd86de72d8477ba5b7d01447aca",
+    "lastUpdated": "Dec 23, 2026"
   },
   "PALADIN:Holy": {
     "hash": "0c6107e80be82eacef91e379c2d2b8d4b0b4e9d615f3b986f967894584c2f8eb",
     "lastUpdated": "Dec 21, 2026"
   },
   "PALADIN:Protection": {
-    "hash": "7a861f1e360f285da64c77d101b799a1c476307d751cc30f2639d7f4540ef6af",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "7fb2675ccf8857825fe50013495255b3b0592788663f2c31166312fa55932827",
+    "lastUpdated": "Dec 23, 2026"
   },
   "PALADIN:Retribution": {
-    "hash": "8a0666f4341543443b3a6d3080b6c29fc6c9f5d3c6380d14ed63d194bec285c2",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "a292b4e3b6293a6aae2929c045d0ecca1cfd7f7c6ac51f40efbc68f6e0656450",
+    "lastUpdated": "Dec 23, 2026"
   },
   "PALADIN:Shockadin": {
-    "hash": "e061ede47dee0cbb7b173bf71d55c3e5dfb51c14d1199431bfbeafeb7986fd0b",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "5f497081bf41770cb10f823624451743bbfa80c85431843f12d6609620b29663",
+    "lastUpdated": "Dec 23, 2026"
   },
   "PRIEST:Discipline": {
-    "hash": "59db9758ee6f516b599a059ec5f2b80116aed5d1e8d335909633029e7e67b658",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "a3cbb43c21379314ecc87545dbbe45187dbf457bac9a825d02e217785117f6ca",
+    "lastUpdated": "Dec 23, 2026"
   },
   "PRIEST:Holy": {
-    "hash": "59db9758ee6f516b599a059ec5f2b80116aed5d1e8d335909633029e7e67b658",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "a3cbb43c21379314ecc87545dbbe45187dbf457bac9a825d02e217785117f6ca",
+    "lastUpdated": "Dec 23, 2026"
   },
   "PRIEST:Shadow": {
-    "hash": "ab34bc5143513aa47c913e6235c34c9354ac6701be92e5c0ee18de6d84cf3cfd",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "40620e0d7cbf87f5988c88539539957c7797fde599a70552b0c27bd3665815b6",
+    "lastUpdated": "Dec 23, 2026"
   },
   "ROGUE:Assassination": {
-    "hash": "f564b1ab40f22fd41cc352bc2f9eb9584b23a6bbb8d6a03a8cdc8190ab4ea5d6",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "4a85b57db9f9f16e07a9e60027c3ac08c23c976ebe47c9dbfa7deebe7eebc008",
+    "lastUpdated": "Dec 23, 2026"
   },
   "ROGUE:Combat": {
-    "hash": "e9a2592ba7fa5ce0b0b855dbadebd851b0788be4451ec92e5e1dcd7a576e7418",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "f149be8827e4163b03ade025661762c61886532531b6b7c5c8dfe16b7a5d21d3",
+    "lastUpdated": "Dec 23, 2026"
   },
   "ROGUE:Subtlety": {
-    "hash": "953406d4920531658de1541efc7539cbd1c4b59d03dd549d5837f3ebf4e0a451",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "909b5c2ecf99e183bc12dbba2f66d2201ce446a7dd2d8712d3526b75f67fefe5",
+    "lastUpdated": "Dec 23, 2026"
   },
   "SHAMAN:Elemental": {
     "hash": "e35823ef014ecf1ee45aef0c8c5c72a4d50cc39e21dec323204c323f99ede01e",
@@ -96,27 +96,27 @@
     "lastUpdated": "Dec 21, 2026"
   },
   "WARLOCK:Affliction": {
-    "hash": "2863bb198fc69e8f64fa9292f48cf098eff4b7499ece12ec6aea30a08ee2a48e",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "60a0e15a6d35b408fe8974ff415279a80dfefd93ade2c8b7c361c3c85aeb3004",
+    "lastUpdated": "Dec 23, 2026"
   },
   "WARLOCK:Demonology": {
-    "hash": "9b24c57e639e9a8d010f86da0e801cd889bc8953a9113d5b3ad658e7e3638c07",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "08631871759dd1d8cb5b08c663419b41662d3e1c4b2a85c8a281e13613b48295",
+    "lastUpdated": "Dec 23, 2026"
   },
   "WARLOCK:Destruction": {
-    "hash": "e15520d5acc156453c521a3712d7544a4dc4d3385ae1868157faf723930215f7",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "83f80a162c801f5feb0ce3f460b6f0b0aa05acd2cedad31b8e4eb4a4d065e7b8",
+    "lastUpdated": "Dec 23, 2026"
   },
   "WARRIOR:Arms": {
-    "hash": "02b03a14180dce2d1bdacbbd9744564b9be276940db5b1b1e923755c8754a3f3",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "fc8216c453cbbb6e62bb22b2fe4a12219d8e7e075f97f84fc237e3c5af39fe8f",
+    "lastUpdated": "Dec 23, 2026"
   },
   "WARRIOR:Fury": {
-    "hash": "dcbf526c3cc8044aa3357fbaa9b3e2b111a073bd8a7fbc88c9e12376ae3e4b09",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "0c52a057504ca74be666f3b68cc54e36ac579d03ac1ae8c4419e342c82584f54",
+    "lastUpdated": "Dec 23, 2026"
   },
   "WARRIOR:Protection": {
-    "hash": "c32627b717489637653e60b60756878b2af4ccb043f481abfa2402230f048aa3",
-    "lastUpdated": "Dec 21, 2026"
+    "hash": "7e99e725e7ed2aeac6cd533eedcd1c0733f11e9e4a9747ba439f5ee97023fbba",
+    "lastUpdated": "Dec 23, 2026"
   }
 }
