@@ -1004,6 +1004,7 @@ ns.Data.Rankings["DRUID"]["FeralDPS"] = {
             ["MAINHAND"] = {
                 { id = 18420, rank = "BiS" },
                 { id = 280018, rank = "Alt" },
+                { id = 287046, rank = "Alt" },
                 { id = 13393, rank = "Alt" },
                 { id = 15418, rank = "Alt" },
                 { id = 13167, rank = "Alt" },
@@ -1011,7 +1012,6 @@ ns.Data.Rankings["DRUID"]["FeralDPS"] = {
                 { id = 250619, rank = "Alt" },
                 { id = 12969, rank = "Alt" },
                 { id = 12796, rank = "Alt" },
-                { id = 279910, rank = "Alt" },
             },
             ["RANGED"] = {
                 { id = 272427, rank = "BiS" },
@@ -1552,6 +1552,7 @@ ns.Data.Rankings["DRUID"]["FeralTank"] = {
             },
             ["WAIST"] = {
                 { id = 13252, rank = "BiS" },
+                { id = 287040, rank = "Alt" },
                 { id = 252475, rank = "Alt" },
                 { id = 20045, rank = "Alt" },
                 { id = 18451, rank = "Alt" },
@@ -1561,7 +1562,6 @@ ns.Data.Rankings["DRUID"]["FeralTank"] = {
                 { id = 19044, rank = "Alt" },
                 { id = 19089, rank = "Alt", faction = "Horde" },
                 { id = 19093, rank = "Alt", faction = "Alliance" },
-                { id = 11686, rank = "Alt" },
             },
             ["LEGS"] = {
                 { id = 11821, rank = "BiS" },
@@ -2075,8 +2075,8 @@ ns.Data.Rankings["DRUID"]["Restoration"] = {
             ["MAINHAND"] = {
                 { id = 13360, rank = "BiS" },
                 { id = 272681, rank = "Alt", faction = "Horde" },
-                { id = 276404, rank = "Alt" },
                 { id = 266153, rank = "Alt" },
+                { id = 276404, rank = "Alt" },
                 { id = 18491, rank = "Alt" },
                 { id = 280077, rank = "Alt" },
                 { id = 22315, rank = "Alt" },
@@ -2215,13 +2215,13 @@ ns.Data.Rankings["DRUID"]["Restoration"] = {
                 { id = 16691, rank = "BiS" },
                 { id = 13282, rank = "Alt" },
                 { id = 15802, rank = "Alt" },
+                { id = 287038, rank = "Alt" },
                 { id = 16715, rank = "Alt" },
                 { id = 22245, rank = "Alt" },
                 { id = 22247, rank = "Alt" },
                 { id = 18507, rank = "Alt" },
                 { id = 16682, rank = "Alt" },
                 { id = 10629, rank = "Alt" },
-                { id = 254093, rank = "Alt" },
             },
             ["FINGER"] = {
                 { id = 275740, rank = "BiS" },

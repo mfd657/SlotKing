@@ -418,6 +418,7 @@ ns.Data.Rankings["WARRIOR"]["Arms"] = {
             ["WRIST"] = {
                 { id = 278948, rank = "BiS" },
                 { id = 278977, rank = "Alt" },
+                { id = 278685, rank = "Alt" },
                 { id = 278549, rank = "Alt" },
                 { id = 278322, rank = "Alt" },
                 { id = 278499, rank = "Alt" },
@@ -425,7 +426,6 @@ ns.Data.Rankings["WARRIOR"]["Arms"] = {
                 { id = 19587, rank = "Alt" },
                 { id = 278502, rank = "Alt" },
                 { id = 13400, rank = "Alt" },
-                { id = 278435, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 278239, rank = "BiS" },
@@ -1093,6 +1093,7 @@ ns.Data.Rankings["WARRIOR"]["Fury"] = {
             ["WRIST"] = {
                 { id = 278948, rank = "BiS" },
                 { id = 278549, rank = "Alt" },
+                { id = 278685, rank = "Alt" },
                 { id = 278977, rank = "Alt" },
                 { id = 278322, rank = "Alt" },
                 { id = 19587, rank = "Alt" },
@@ -1100,7 +1101,6 @@ ns.Data.Rankings["WARRIOR"]["Fury"] = {
                 { id = 12936, rank = "Alt" },
                 { id = 278502, rank = "Alt" },
                 { id = 13400, rank = "Alt" },
-                { id = 278435, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 278537, rank = "BiS" },
@@ -1576,6 +1576,7 @@ ns.Data.Rankings["WARRIOR"]["Protection"] = {
             ["BACK"] = {
                 { id = 272415, rank = "BiS" },
                 { id = 13397, rank = "Alt" },
+                { id = 287044, rank = "Alt" },
                 { id = 18689, rank = "Alt" },
                 { id = 11930, rank = "Alt" },
                 { id = 272414, rank = "Alt" },
@@ -1583,7 +1584,6 @@ ns.Data.Rankings["WARRIOR"]["Protection"] = {
                 { id = 272589, rank = "Alt" },
                 { id = 18734, rank = "Alt" },
                 { id = 284100, rank = "Alt" },
-                { id = 13203, rank = "Alt" },
             },
             ["CHEST"] = {
                 { id = 15413, rank = "BiS" },
@@ -1761,9 +1761,9 @@ ns.Data.Rankings["WARRIOR"]["Protection"] = {
                 { id = 20057, rank = "Alt" },
             },
             ["BACK"] = {
-                { id = 278412, rank = "BiS" },
+                { id = 278550, rank = "BiS" },
                 { id = 278446, rank = "Alt" },
-                { id = 278550, rank = "Alt" },
+                { id = 278412, rank = "Alt" },
                 { id = 18204, rank = "Alt" },
                 { id = 278962, rank = "Alt" },
                 { id = 278215, rank = "Alt" },
@@ -1785,8 +1785,9 @@ ns.Data.Rankings["WARRIOR"]["Protection"] = {
                 { id = 226872, rank = "Alt" },
             },
             ["WRIST"] = {
-                { id = 278549, rank = "BiS" },
+                { id = 278685, rank = "BiS" },
                 { id = 278322, rank = "Alt" },
+                { id = 278549, rank = "Alt" },
                 { id = 272511, rank = "Alt", faction = "Horde" },
                 { id = 19578, rank = "Alt" },
                 { id = 278445, rank = "Alt" },
@@ -1794,7 +1795,6 @@ ns.Data.Rankings["WARRIOR"]["Protection"] = {
                 { id = 226865, rank = "Alt" },
                 { id = 13951, rank = "Alt" },
                 { id = 280010, rank = "Alt" },
-                { id = 280061, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 280899, rank = "BiS" },
@@ -1872,15 +1872,15 @@ ns.Data.Rankings["WARRIOR"]["Protection"] = {
                 { id = 22321, rank = "Alt" },
             },
             ["MAINHAND"] = {
-                { id = 11684, rank = "BiS" },
+                { id = 280207, rank = "BiS" },
                 { id = 278220, rank = "Alt" },
                 { id = 272597, rank = "Alt", faction = "Horde" },
                 { id = 278224, rank = "Alt" },
+                { id = 11684, rank = "Alt" },
                 { id = 278555, rank = "Alt" },
                 { id = 17068, rank = "Alt" },
                 { id = 278227, rank = "Alt" },
                 { id = 22384, rank = "Alt" },
-                { id = 280207, rank = "Alt" },
                 { id = 17075, rank = "Alt" },
             },
             ["OFFHAND"] = {

@@ -938,11 +938,11 @@ ns.Data.Rankings["PALADIN"]["Protection"] = {
                 { id = 16729, rank = "Alt" },
                 { id = 16733, rank = "Alt" },
                 { id = 12557, rank = "Alt" },
+                { id = 287014, rank = "Alt" },
                 { id = 272855, rank = "Alt" },
                 { id = 18493, rank = "Alt" },
                 { id = 284064, rank = "Alt" },
                 { id = 18384, rank = "Alt" },
-                { id = 13955, rank = "Alt" },
             },
             ["BACK"] = {
                 { id = 272415, rank = "BiS" },
@@ -1150,6 +1150,7 @@ ns.Data.Rankings["PALADIN"]["Protection"] = {
             },
             ["WRIST"] = {
                 { id = 278507, rank = "BiS" },
+                { id = 278685, rank = "Alt" },
                 { id = 280211, rank = "Alt" },
                 { id = 278322, rank = "Alt" },
                 { id = 278549, rank = "Alt" },
@@ -1158,7 +1159,6 @@ ns.Data.Rankings["PALADIN"]["Protection"] = {
                 { id = 280010, rank = "Alt" },
                 { id = 280061, rank = "Alt" },
                 { id = 272778, rank = "Alt", faction = "Alliance" },
-                { id = 273327, rank = "Alt", faction = "Alliance" },
             },
             ["HANDS"] = {
                 { id = 279493, rank = "BiS" },
@@ -1852,13 +1852,13 @@ ns.Data.Rankings["PALADIN"]["Retribution"] = {
                 { id = 278948, rank = "BiS" },
                 { id = 278977, rank = "Alt" },
                 { id = 278499, rank = "Alt" },
+                { id = 278685, rank = "Alt" },
                 { id = 279494, rank = "Alt" },
                 { id = 280211, rank = "Alt" },
                 { id = 278542, rank = "Alt" },
                 { id = 12936, rank = "Alt" },
                 { id = 278507, rank = "Alt" },
                 { id = 278549, rank = "Alt" },
-                { id = 278210, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 279503, rank = "BiS" },
@@ -2521,8 +2521,8 @@ ns.Data.Rankings["PALADIN"]["Shockadin"] = {
                 { id = 278507, rank = "Alt" },
                 { id = 278458, rank = "Alt" },
                 { id = 278210, rank = "Alt" },
+                { id = 278685, rank = "Alt" },
                 { id = 278978, rank = "Alt" },
-                { id = 12936, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 278941, rank = "BiS" },
