@@ -9,7 +9,7 @@ ns.Data.Sources = {
         id = "wowtbc",
         name = "wowtbc.gg",
         url = "https://wowtbc.gg/warcraftforever/bis-list/",
-        updated = "2026-12-23",
+        updated = "2026-12-24",
         phases = {
             { id = "pre_raid", name = "Pre-Raid" },
             { id = "pre_raid_realistic", name = "Pre-Raid (Realistic)" },

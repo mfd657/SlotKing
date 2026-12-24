@@ -94,8 +94,11 @@ WH_PATH_TO_SPEC: dict[str, list[tuple[str, str, str | None]]] = {
     "hunter/beast-mastery/bis-gear": [("HUNTER", "BeastMastery", None)],
     "hunter/marksmanship/bis-gear": [("HUNTER", "Marksmanship", None)],
     "hunter/survival/bis-gear": [
-        ("HUNTER", "Survival", "Melee Weaving"),
-        ("HUNTER", "SurvivalMelee", "Full Melee"),
+        # Wowhead renamed these tabs on Dec 23, 2026 ("Melee Weaving pre-BiS",
+        # "Full Melee pre-BiS", "Full Melee P1 BiS"). There is no Phase 1 Melee
+        # Weaving tab yet, so Survival uses the Melee Weaving pre-BiS list.
+        ("HUNTER", "Survival", "Melee Weaving pre-BiS"),
+        ("HUNTER", "SurvivalMelee", "Full Melee P1 BiS"),
     ],
     "rogue/assassination/bis-gear": [("ROGUE", "Assassination", None)],
     "rogue/combat/bis-gear": [("ROGUE", "Combat", None)],
@@ -444,7 +447,7 @@ def first_rank_table(content: str, gatherer, items_meta) -> list[dict[str, Any]]
     return []
 
 
-def parse_wowhead_guide(html: str, tab: str | None) -> tuple[str, dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+def parse_wowhead_guide(html: str, tab: str | None, guide_url: str | None = None) -> tuple[str, dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     gatherer = parse_wowhead_gatherer(html)
     markup = wh_markup(html)
     updated = datetime.date.today().isoformat()
@@ -461,6 +464,8 @@ def parse_wowhead_guide(html: str, tab: str | None) -> tuple[str, dict[int, dict
             }
 
     collected: dict[str, list[list[dict[str, Any]]]] = {}
+    missing_tabs: dict[str, set[str]] = {}
+    missing_sections: list[str] = []
     sections = re.split(r'(\[h3\s+toc="[^"]+"[^\]]*\][^\[]*\[/h3\])', markup)
     for i in range(1, len(sections), 2):
         head = sections[i]
@@ -475,7 +480,12 @@ def parse_wowhead_guide(html: str, tab: str | None) -> tuple[str, dict[int, dict
         if tab is not None:
             chosen = [c for (name, c) in pieces if name == tab]
             if not chosen:
-                chosen = [body]
+                # Never silently fall back to the whole section: that merged every
+                # build's tabs into one list when Wowhead renamed the Survival tabs.
+                available = sorted({n for (n, _) in pieces if n})
+                missing_tabs.setdefault(tab, set()).update(available)
+                missing_sections.append(f"{slot} ({heading.strip()})" if heading.strip() else slot)
+                continue
         else:
             # Skip "Enchants" tabs; prefer the first tab when the section has tabs
             # (Raid / Phase 1 / General DPS / Defensive lists come first).
@@ -499,6 +509,15 @@ def parse_wowhead_guide(html: str, tab: str | None) -> tuple[str, dict[int, dict
             rows = first_rank_table(content, gatherer, items_meta)
             if rows:
                 collected.setdefault(slot, []).append(rows)
+
+    if missing_tabs:
+        found = sorted({n for names in missing_tabs.values() for n in names})
+        raise RuntimeError(
+            f"Wowhead guide {guide_url or '(unknown URL)'}: expected tab {tab!r} was not found in "
+            f"{len(missing_sections)} slot section(s): {', '.join(missing_sections)}. "
+            f"Tabs present there: {found or ['(no tabs)']}. "
+            "The guide may have renamed or removed the tab; update WH_PATH_TO_SPEC."
+        )
 
     rankings: dict[str, list[dict[str, Any]]] = {}
     for slot in SLOT_ORDER:
@@ -886,7 +905,8 @@ def main() -> int:
         cls_slug, spec_slug, page = path.split("/")
         html = fetch_url(WH_GUIDE.format(cls=cls_slug, spec=spec_slug, page=page), min_interval=1.0)
         for cls, spec, tab in targets:
-            updated, items, slots = parse_wowhead_guide(html, tab)
+            updated, items, slots = parse_wowhead_guide(
+                html, tab, WH_GUIDE.format(cls=cls_slug, spec=spec_slug, page=page))
             wh_dates.append(updated)
             wh_mod = wowhead_date_modified(html)
             if not wh_mod:

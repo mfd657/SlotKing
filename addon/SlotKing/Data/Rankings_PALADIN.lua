@@ -2489,10 +2489,10 @@ ns.Data.Rankings["PALADIN"]["Shockadin"] = {
                 { id = 280929, rank = "Alt" },
             },
             ["BACK"] = {
-                { id = 278539, rank = "BiS" },
+                { id = 278412, rank = "BiS" },
+                { id = 278539, rank = "Alt" },
                 { id = 18204, rank = "Alt" },
                 { id = 272411, rank = "Alt" },
-                { id = 278412, rank = "Alt" },
                 { id = 278917, rank = "Alt" },
                 { id = 17078, rank = "Alt" },
                 { id = 278270, rank = "Alt" },
@@ -2525,7 +2525,8 @@ ns.Data.Rankings["PALADIN"]["Shockadin"] = {
                 { id = 278978, rank = "Alt" },
             },
             ["HANDS"] = {
-                { id = 278941, rank = "BiS" },
+                { id = 279503, rank = "BiS" },
+                { id = 278941, rank = "Alt" },
                 { id = 278971, rank = "Alt" },
                 { id = 278277, rank = "Alt" },
                 { id = 278988, rank = "Alt" },
@@ -2534,7 +2535,6 @@ ns.Data.Rankings["PALADIN"]["Shockadin"] = {
                 { id = 278264, rank = "Alt" },
                 { id = 278510, rank = "Alt" },
                 { id = 279485, rank = "Alt" },
-                { id = 278537, rank = "Alt" },
             },
             ["WAIST"] = {
                 { id = 278308, rank = "BiS" },
@@ -2600,8 +2600,8 @@ ns.Data.Rankings["PALADIN"]["Shockadin"] = {
                 { id = 270275, rank = "Alt", faction = "Alliance" },
             },
             ["MAINHAND"] = {
-                { id = 278217, rank = "BiS" },
-                { id = 278678, rank = "Alt" },
+                { id = 278678, rank = "BiS" },
+                { id = 278217, rank = "Alt" },
                 { id = 280206, rank = "Alt" },
                 { id = 272682, rank = "Alt", faction = "Horde" },
                 { id = 278661, rank = "Alt" },
