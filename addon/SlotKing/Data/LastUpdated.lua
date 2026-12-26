@@ -42,7 +42,7 @@ ns.Data.LastUpdated = {
         ["DRUID:FeralDPS"] = "Dec 18, 2026",
         ["DRUID:FeralTank"] = "Dec 23, 2026",
         ["DRUID:Restoration"] = "Dec 24, 2026",
-        ["HUNTER:BeastMastery"] = "Dec 23, 2026",
+        ["HUNTER:BeastMastery"] = "Dec 25, 2026",
         ["HUNTER:Marksmanship"] = "Dec 23, 2026",
         ["HUNTER:Survival"] = "Dec 23, 2026",
         ["HUNTER:SurvivalMelee"] = "Dec 23, 2026",
@@ -66,7 +66,7 @@ ns.Data.LastUpdated = {
         ["WARLOCK:Demonology"] = "Dec 24, 2026",
         ["WARLOCK:Destruction"] = "Dec 24, 2026",
         ["WARRIOR:Arms"] = "Dec 18, 2026",
-        ["WARRIOR:Fury"] = "Dec 16, 2026",
+        ["WARRIOR:Fury"] = "Dec 26, 2026",
         ["WARRIOR:Protection"] = "Dec 23, 2026",
     },
 }

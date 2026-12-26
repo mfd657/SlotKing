@@ -644,7 +644,7 @@ ns.Data.Rankings["HUNTER"]["BeastMastery"] = {
             ["FINGER"] = {
                 { id = 278433, rank = "BiS" },
                 { id = 280212, rank = "BiS" },
-                { id = 278945, rank = "BiS" },
+                { id = 278945, rank = "Great" },
                 { id = 278426, rank = "Great" },
                 { id = 19325, rank = "Great" },
                 { id = 272408, rank = "Good" },
