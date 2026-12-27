@@ -116,9 +116,178 @@ function Tooltips.ShowEquippedSlot(owner, slotID, slotLabel, canFilter, isActive
     GameTooltip:Show()
 end
 
+local enchantTip = nil
+
+local function EnsureEnchantTooltip()
+    if enchantTip then
+        return enchantTip
+    end
+    local T = ns.THEME
+    local tip = CreateFrame("Frame", "SlotKingEnchantTooltip", UIParent, "BackdropTemplate")
+    tip:SetFrameStrata("TOOLTIP")
+    tip:SetFrameLevel(200)
+    tip:SetClampedToScreen(true)
+    tip:SetWidth(280)
+    ns.Widgets.ApplyBackdrop(tip, T.bgDark, T.borderGold, 1)
+    tip:EnableMouse(false)
+
+    local function addLine()
+        local fs = tip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        fs:SetWidth(256)
+        return fs
+    end
+
+    tip.header = tip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    tip.header:SetPoint("TOPLEFT", 12, -10)
+    tip.header:SetPoint("RIGHT", tip, "RIGHT", -12, 0)
+    tip.header:SetJustifyH("LEFT")
+    tip.header:SetTextColor(T.textGold[1], T.textGold[2], T.textGold[3], 1)
+
+    tip.bisLabel = addLine()
+    tip.bisName = addLine()
+    tip.bisText = addLine()
+    tip.altLabel = addLine()
+    tip.altLines = { addLine(), addLine(), addLine() }
+    tip.equipped = addLine()
+    tip.materials = addLine()
+    tip.footer = addLine()
+    tip:Hide()
+    enchantTip = tip
+    return tip
+end
+
+local function PlaceEnchantTooltip(tip, owner)
+    tip:ClearAllPoints()
+    local ownerRight = owner and owner.GetRight and owner:GetRight()
+    local screenWidth = UIParent and UIParent.GetWidth and UIParent:GetWidth() or 0
+    if ownerRight and screenWidth > 0 and (ownerRight + 290) > screenWidth then
+        tip:SetPoint("TOPRIGHT", owner, "TOPLEFT", -6, 0)
+    else
+        tip:SetPoint("TOPLEFT", owner, "TOPRIGHT", 6, 0)
+    end
+end
+
+function Tooltips.ShowEnchant(owner, boxState, slotLabel, sourceName, specLabel, phaseLabel)
+    if not owner or not boxState or not boxState.bis then
+        return
+    end
+    currentOwner = owner
+    currentItemID = nil
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
+    if GameTooltip_HideShoppingTooltips then
+        pcall(GameTooltip_HideShoppingTooltips, GameTooltip)
+    end
+
+    local T = ns.THEME
+    local tip = EnsureEnchantTooltip()
+    local bis = boxState.bis
+    tip.header:SetText("BiS Enchant — " .. (slotLabel or "Slot"))
+
+    local y = -28
+    local function place(fs, text, r, g, b, wrap)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", tip, "TOPLEFT", 12, y)
+        fs:SetPoint("RIGHT", tip, "RIGHT", -12, 0)
+        fs:SetText(text or "")
+        if r then
+            fs:SetTextColor(r, g, b, 1)
+        end
+        fs:Show()
+        local h = 14
+        if wrap and fs.GetStringHeight then
+            h = math.max(14, fs:GetStringHeight() or 14)
+        end
+        y = y - h - 2
+    end
+
+    place(tip.bisLabel, "BIS ENCHANT", T.textMuted[1], T.textMuted[2], T.textMuted[3])
+    place(tip.bisName, bis.name or "Unknown Enchant", T.textGreen[1], T.textGreen[2], T.textGreen[3])
+    if bis.text and bis.text ~= "" then
+        place(tip.bisText, bis.text, T.textLight[1], T.textLight[2], T.textLight[3], true)
+    else
+        tip.bisText:Hide()
+    end
+
+    local alts = boxState.alts or {}
+    if #alts > 0 then
+        y = y - 4
+        place(tip.altLabel, "BUDGET / ALT", T.textMuted[1], T.textMuted[2], T.textMuted[3])
+        for i = 1, #tip.altLines do
+            local alt = alts[i]
+            if alt then
+                local line = alt.name or "Alt"
+                if alt.text and alt.text ~= "" then
+                    line = line .. " · " .. alt.text
+                end
+                place(tip.altLines[i], line, T.textLight[1], T.textLight[2], T.textLight[3], true)
+            else
+                tip.altLines[i]:Hide()
+            end
+        end
+    else
+        tip.altLabel:Hide()
+        for i = 1, #tip.altLines do
+            tip.altLines[i]:Hide()
+        end
+    end
+
+    y = y - 4
+    local status = ns.EnchantLogic and ns.EnchantLogic.StatusLabel(boxState.status) or "Missing Enchant"
+    local equippedLine = "Equipped: " .. status
+    if boxState.status == "DIFFERENT" then
+        local currentName = boxState.equippedEntry and boxState.equippedEntry.name
+        if currentName then
+            equippedLine = equippedLine .. " (" .. currentName .. ")"
+        elseif boxState.equippedEnchantId then
+            equippedLine = equippedLine .. " (Enchant #" .. tostring(boxState.equippedEnchantId) .. ")"
+        end
+    elseif boxState.status == "MISSING" and not boxState.equippedItemID then
+        equippedLine = "Equipped: Missing Enchant (empty slot)"
+    end
+    local sr, sg, sb = T.textGold[1], T.textGold[2], T.textGold[3]
+    if boxState.status == "BIS" then
+        sr, sg, sb = T.textGreen[1], T.textGreen[2], T.textGreen[3]
+    end
+    place(tip.equipped, equippedLine, sr, sg, sb, true)
+
+    local mats = bis.materials
+    if mats and mats ~= "" then
+        place(tip.materials, "Materials: " .. mats, T.textMuted[1], T.textMuted[2], T.textMuted[3], true)
+    else
+        tip.materials:Hide()
+    end
+
+    local footer = "Recommended"
+    if sourceName and sourceName ~= "" then
+        footer = footer .. " by " .. sourceName
+    end
+    if specLabel and specLabel ~= "" then
+        footer = footer .. " for " .. specLabel
+    end
+    if phaseLabel and phaseLabel ~= "" then
+        footer = footer .. " · " .. phaseLabel
+    end
+    place(tip.footer, footer, T.textMuted[1], T.textMuted[2], T.textMuted[3], true)
+
+    tip:SetHeight(math.abs(y) + 12)
+    PlaceEnchantTooltip(tip, owner)
+    tip:Show()
+end
+
+function Tooltips.HideEnchant()
+    if enchantTip then
+        enchantTip:Hide()
+    end
+end
+
 function Tooltips.Hide()
     currentOwner = nil
     currentItemID = nil
+    Tooltips.HideEnchant()
     GameTooltip:Hide()
     if GameTooltip_HideShoppingTooltips then
         pcall(GameTooltip_HideShoppingTooltips, GameTooltip)

@@ -7,6 +7,7 @@ Best-in-Slot (BiS) gear browser for **World of Warcraft: Forever** (`1.60.1`), s
 - **Multi-Source Comparison:** Switch between `wowtbc.gg` (default: Pre-Raid, Pre-Raid Realistic, Phase 1 T1) and `Wowhead Forever` (Phase 1).
 - **All 9 Classes & 30 Specs/Builds:** Defaults to your current character's class and spec, with quick icon switching to inspect any other class or build.
 - **Interactive Tooltips & Ownership Status:** Hover any item to see its tooltip, drop source/location, stat comparison against your equipped gear, and whether you already have it equipped or in your bags.
+- **BiS Enchant Boxes:** Enchantable PaperDoll slots and BiS list cards show a compact status box — green with a check when the equipped item already has the recommended enchant, gold with a sparkle when the enchant is missing or different. Hover a box for the BiS enchant, budget alternatives, equipped status, and materials.
 - **One-Click Minimap Button:** Left-click to toggle SlotKing, right-click for the diagnostic log, drag to reposition around the minimap.
 
 ## Slash Commands

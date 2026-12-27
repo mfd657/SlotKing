@@ -243,6 +243,63 @@ function Browser:AcquireCard(index)
         icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         card.icon = icon
 
+        local enchantBox = ns.Widgets.CreateEnchantBox(card, 24)
+        enchantBox:SetPoint("LEFT", iconBox, "RIGHT", 6, 0)
+        card.enchantBox = enchantBox
+        enchantBox:SetScript("OnEnter", function(self)
+            ns.Tooltips.Hide()
+            local st = ns.MainFrame and ns.MainFrame.state
+            if not st or not ns.EnchantLogic or not card.slotKey then
+                return
+            end
+            local slotInfo = ns.SLOT_BY_KEY[card.slotKey]
+            local slotID = slotInfo and slotInfo.invSlots and slotInfo.invSlots[1]
+            -- Rings/trinkets share a slot key; pick the matching equipped inventory slot when possible.
+            if slotInfo and slotInfo.invSlots and #slotInfo.invSlots > 1 then
+                for _, inv in ipairs(slotInfo.invSlots) do
+                    if ns.PlayerState:GetEquippedItemID(inv) then
+                        slotID = inv
+                        break
+                    end
+                end
+            end
+            local state = ns.EnchantLogic.GetBoxState(
+                slotID, card.slotKey, st.selectedClass, st.selectedSpec, st.selectedSource, st.selectedPhase
+            )
+            if not state then
+                return
+            end
+            local srcObj = ns.Data and ns.Data.Sources and ns.Data.Sources[st.selectedSource]
+            local classInfo = ns.CLASSES[st.selectedClass]
+            local specName = st.selectedSpec
+            if classInfo then
+                for _, sp in ipairs(classInfo.specs) do
+                    if sp.key == st.selectedSpec then
+                        specName = sp.name
+                        break
+                    end
+                end
+            end
+            local phaseName = st.selectedPhase
+            local phases = ns.GetAvailablePhases and ns.GetAvailablePhases(st.selectedClass, st.selectedSpec, st.selectedSource)
+            if phases then
+                for _, p in ipairs(phases) do
+                    if p.id == st.selectedPhase then
+                        phaseName = p.name
+                        break
+                    end
+                end
+            end
+            local specLabel = (specName or "") .. " " .. ((classInfo and classInfo.name) or st.selectedClass)
+            ns.Tooltips.ShowEnchant(
+                self, state, ns.GetSlotLabel(card.slotKey, st.selectedClass),
+                srcObj and srcObj.name, specLabel, phaseName
+            )
+        end)
+        enchantBox:SetScript("OnLeave", function()
+            ns.Tooltips.HideEnchant()
+        end)
+
         -- Right status badge ("Equipped" / "In Bags")
         local statusText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         statusText:SetPoint("RIGHT", -10, 0)
@@ -296,7 +353,18 @@ function Browser:AcquireCard(index)
     return card
 end
 
-function Browser:PopulateCard(card, entry)
+local function LayoutCardText(card, showEnchant)
+    local anchor = showEnchant and card.enchantBox or card.iconBox
+    local gap = showEnchant and 8 or 10
+    card.nameText:ClearAllPoints()
+    card.nameText:SetPoint("TOPLEFT", anchor, "TOPRIGHT", gap, -2)
+    card.nameText:SetPoint("RIGHT", card.statusText, "LEFT", -8, 0)
+    card.subText:ClearAllPoints()
+    card.subText:SetPoint("BOTTOMLEFT", anchor, "BOTTOMRIGHT", gap, 2)
+    card.subText:SetPoint("RIGHT", card.statusText, "LEFT", -8, 0)
+end
+
+function Browser:PopulateCard(card, entry, slotKey, state)
     local itemID = entry.id
     local loc = ns.Data and ns.Data.ItemLocations and ns.Data.ItemLocations[itemID]
     local fallbackName = (loc and loc.name) or ("Item #" .. tostring(itemID))
@@ -308,6 +376,20 @@ function Browser:PopulateCard(card, entry)
     card.rankLabel = entry.rank
     card.sourceText = sourceText
     card.ownership = ownership
+    card.slotKey = slotKey
+
+    local boxState = nil
+    if slotKey and state and ns.EnchantLogic then
+        local slotInfo = ns.SLOT_BY_KEY[slotKey]
+        local slotID = slotInfo and slotInfo.invSlots and slotInfo.invSlots[1]
+        boxState = ns.EnchantLogic.GetBoxState(
+            slotID, slotKey, state.selectedClass, state.selectedSpec, state.selectedSource, state.selectedPhase
+        )
+    end
+    if card.enchantBox then
+        ns.Widgets.ApplyEnchantBoxState(card.enchantBox, boxState)
+        LayoutCardText(card, boxState ~= nil)
+    end
 
     -- Apply immediate info (cached or fallback)
     local cachedName, _, cachedQuality, _, _, _, _, _, _, cachedTex
@@ -524,7 +606,7 @@ function Browser:Refresh(state, resetScroll)
                     card:ClearAllPoints()
                     card:SetPoint("TOPLEFT", self.scrollChild, "TOPLEFT", 2, yOffset)
                     card:SetPoint("TOPRIGHT", self.scrollChild, "TOPRIGHT", -2, yOffset)
-                    self:PopulateCard(card, entry)
+                    self:PopulateCard(card, entry, sInfo.key, state)
                     yOffset = yOffset - 53
                 end
 

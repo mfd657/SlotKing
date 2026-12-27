@@ -140,8 +140,8 @@ function PaperDoll:Create(parent, onSlotClick, onResetClick)
 
     -- Live 3D PlayerModel in center
     local model = CreateFrame("PlayerModel", nil, panel)
-    model:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, -76)
-    model:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -58, 86)
+    model:SetPoint("TOPLEFT", panel, "TOPLEFT", 76, -76)
+    model:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -76, 86)
     model:EnableMouse(true)
     model.facing = 0
     model.isDragging = false
@@ -191,8 +191,71 @@ function PaperDoll:Create(parent, onSlotClick, onResetClick)
     local bottomStartX = -bottomTotalW / 2 + 19
     for i, slotDef in ipairs(ns.PAPERDOLL_BOTTOM) do
         local btn = CreateSlotButton(panel, slotDef, onSlotClick)
-        btn:SetPoint("BOTTOM", panel, "BOTTOM", bottomStartX + (i - 1) * 48, 38)
+        btn:SetPoint("BOTTOM", panel, "BOTTOM", bottomStartX + (i - 1) * 48, 46)
         table.insert(self.slotButtons, btn)
+    end
+
+    -- Enchant boxes: inner side of left/right slots, left of Main Hand, under Off Hand.
+    self.enchantBoxes = {}
+    for _, btn in ipairs(self.slotButtons) do
+        local def = btn.slotDef
+        if def.key and not def.dimmed then
+            local box = ns.Widgets.CreateEnchantBox(panel, 20)
+            if def.slotID == 16 then
+                box:SetPoint("RIGHT", btn, "LEFT", -3, 0)
+            elseif def.slotID == 17 then
+                box:SetPoint("TOP", btn, "BOTTOM", 0, -3)
+            elseif def.slotID <= 9 or def.slotID == 15 then
+                box:SetPoint("LEFT", btn, "RIGHT", 3, 0)
+            else
+                box:SetPoint("RIGHT", btn, "LEFT", -3, 0)
+            end
+            box.slotDef = def
+            box.slotButton = btn
+            box:SetScript("OnEnter", function(self)
+                ns.Tooltips.Hide()
+                local st = ns.MainFrame and ns.MainFrame.state
+                if not st or not ns.EnchantLogic then
+                    return
+                end
+                local state = ns.EnchantLogic.GetBoxState(
+                    def.slotID, def.key, st.selectedClass, st.selectedSpec, st.selectedSource, st.selectedPhase
+                )
+                if not state then
+                    return
+                end
+                local srcObj = ns.Data and ns.Data.Sources and ns.Data.Sources[st.selectedSource]
+                local classInfo = ns.CLASSES[st.selectedClass]
+                local specName = st.selectedSpec
+                if classInfo then
+                    for _, sp in ipairs(classInfo.specs) do
+                        if sp.key == st.selectedSpec then
+                            specName = sp.name
+                            break
+                        end
+                    end
+                end
+                local phaseName = st.selectedPhase
+                local phases = ns.GetAvailablePhases and ns.GetAvailablePhases(st.selectedClass, st.selectedSpec, st.selectedSource)
+                if phases then
+                    for _, p in ipairs(phases) do
+                        if p.id == st.selectedPhase then
+                            phaseName = p.name
+                            break
+                        end
+                    end
+                end
+                local specLabel = (specName or "") .. " " .. ((classInfo and classInfo.name) or st.selectedClass)
+                ns.Tooltips.ShowEnchant(
+                    self, state, ns.GetSlotLabel(def.key, st.selectedClass),
+                    srcObj and srcObj.name, specLabel, phaseName
+                )
+            end)
+            box:SetScript("OnLeave", function()
+                ns.Tooltips.HideEnchant()
+            end)
+            self.enchantBoxes[def.slotID] = box
+        end
     end
 
     -- Bottom bar: Reset button (left) + BiS Progress summary (right)
@@ -318,6 +381,17 @@ function PaperDoll:Refresh(state)
         else
             btn.badge:SetText("")
             btn.badgeBg:Hide()
+        end
+
+        local ebox = self.enchantBoxes and self.enchantBoxes[def.slotID]
+        if ebox then
+            local boxState = nil
+            if def.key and not def.dimmed and ns.EnchantLogic then
+                boxState = ns.EnchantLogic.GetBoxState(
+                    def.slotID, def.key, state.selectedClass, state.selectedSpec, state.selectedSource, state.selectedPhase
+                )
+            end
+            ns.Widgets.ApplyEnchantBoxState(ebox, boxState)
         end
     end
 

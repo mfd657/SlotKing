@@ -3,6 +3,7 @@ local _, ns = ...
 local PlayerState = {
     equippedByID = {},
     equippedBySlot = {},
+    equippedEnchantBySlot = {},
     inBagsByID = {},
     detectedClass = nil,
     detectedSpec = nil,
@@ -218,6 +219,7 @@ end
 function PlayerState:ScanInventory()
     wipe(self.equippedByID)
     wipe(self.equippedBySlot)
+    wipe(self.equippedEnchantBySlot)
     wipe(self.inBagsByID)
 
     for slotID = 1, 19 do
@@ -225,6 +227,12 @@ function PlayerState:ScanInventory()
         if itemID then
             self.equippedBySlot[slotID] = itemID
             self.equippedByID[itemID] = slotID
+            local enchantId = 0
+            if GetInventoryItemLink and ns.EnchantLogic then
+                local link = GetInventoryItemLink("player", slotID)
+                enchantId = ns.EnchantLogic.ParseEnchantIdFromLink(link) or 0
+            end
+            self.equippedEnchantBySlot[slotID] = enchantId
         end
     end
 
@@ -262,6 +270,14 @@ end
 
 function PlayerState:GetEquippedItemID(slotID)
     return self.equippedBySlot[slotID]
+end
+
+function PlayerState:GetEquippedEnchantId(slotID)
+    local id = self.equippedEnchantBySlot[slotID]
+    if not id or id == 0 then
+        return nil
+    end
+    return id
 end
 
 function PlayerState:GetFilteredSlotEntries(classFile, specKey, sourceID, phaseID, slotKey)

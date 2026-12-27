@@ -260,9 +260,9 @@ ns.Data.Rankings["HUNTER"]["BeastMastery"] = {
                 { id = 16681, rank = "Alt" },
                 { id = 18296, rank = "Alt" },
                 { id = 12112, rank = "Alt" },
+                { id = 287030, rank = "Alt" },
                 { id = 12966, rank = "Alt" },
                 { id = 18709, rank = "Alt" },
-                { id = 287041, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 15063, rank = "BiS" },
@@ -937,8 +937,8 @@ ns.Data.Rankings["HUNTER"]["Marksmanship"] = {
                 { id = 18296, rank = "Alt" },
                 { id = 12112, rank = "Alt" },
                 { id = 12966, rank = "Alt" },
-                { id = 287041, rank = "Alt" },
-                { id = 18709, rank = "Alt" },
+                { id = 287030, rank = "Alt" },
+                { id = 20481, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 15063, rank = "BiS" },
@@ -1608,10 +1608,10 @@ ns.Data.Rankings["HUNTER"]["Survival"] = {
                 { id = 270125, rank = "Alt" },
                 { id = 16681, rank = "Alt" },
                 { id = 12966, rank = "Alt" },
+                { id = 287030, rank = "Alt" },
                 { id = 12112, rank = "Alt" },
                 { id = 287041, rank = "Alt" },
-                { id = 17714, rank = "Alt" },
-                { id = 272186, rank = "Alt" },
+                { id = 20481, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 272495, rank = "BiS" },
@@ -2267,7 +2267,7 @@ ns.Data.Rankings["HUNTER"]["SurvivalMelee"] = {
                 { id = 287041, rank = "Alt" },
                 { id = 16681, rank = "Alt" },
                 { id = 12112, rank = "Alt" },
-                { id = 270124, rank = "Alt" },
+                { id = 287030, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 15063, rank = "BiS" },

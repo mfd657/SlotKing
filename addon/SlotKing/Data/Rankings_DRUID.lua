@@ -1535,8 +1535,8 @@ ns.Data.Rankings["DRUID"]["FeralTank"] = {
                 { id = 18375, rank = "Alt" },
                 { id = 277222, rank = "Alt", faction = "Horde" },
                 { id = 22204, rank = "Alt" },
+                { id = 287039, rank = "Alt" },
                 { id = 18710, rank = "Alt" },
-                { id = 275739, rank = "Alt" },
             },
             ["HANDS"] = {
                 { id = 272614, rank = "BiS" },
