@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: |cFFD4AF37SlotKing|r
-## Notes: Best in Slot gear browser with PaperDoll preview, multi-source & phase selector, and equipped item comparison for WoW: Forever.
+## Notes: Best in Slot gear browser with PaperDoll preview, multi-source & phase selector, Gear Compare tab, and equipped item comparison for WoW: Forever.
 ## Author: Joe & Alfred
-## Version: 0.2.7
+## Version: 0.2.8
 ## X-Curse-Project-ID: 1892818
 ## Category: Loot
 ## SavedVariables: SlotKingDB
@@ -26,10 +26,12 @@ Data\Rankings_MAGE.lua
 Data\Rankings_WARLOCK.lua
 Data\Rankings_DRUID.lua
 PlayerState.lua
+GearCompare.lua
 UI\Widgets.lua
 UI\Tooltips.lua
 UI\PaperDoll.lua
 UI\Browser.lua
+UI\GearCompare.lua
 UI\DebugFrame.lua
 UI\MainFrame.lua
 UI\MinimapButton.lua

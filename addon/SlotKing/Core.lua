@@ -26,6 +26,10 @@ eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 eventFrame:RegisterEvent("UNIT_INVENTORY_CHANGED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("BANKFRAME_OPENED")
+eventFrame:RegisterEvent("BANKFRAME_CLOSED")
+eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("PLAYER_TALENT_UPDATE")
 eventFrame:RegisterEvent("TRAIT_CONFIG_UPDATED")
 eventFrame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
@@ -64,11 +68,39 @@ local function OnEvent(_, event, arg1, ...)
     elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "BAG_UPDATE_DELAYED"
         or (event == "UNIT_INVENTORY_CHANGED" and arg1 == "player") then
         ns.PlayerState:ScanInventory()
+        if ns.GearCompare then
+            ns.GearCompare:ScanBags()
+        end
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
             if event == "PLAYER_EQUIPMENT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
                 ns.PaperDoll:RefreshModel()
+                if ns.GearCompareUI then
+                    ns.GearCompareUI:RefreshModel()
+                end
             end
+        end
+    elseif event == "BANKFRAME_OPENED" then
+        if ns.GearCompare then
+            ns.GearCompare:OnBankOpened()
+        end
+        if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
+            ns.MainFrame:Refresh(false)
+        end
+    elseif event == "BANKFRAME_CLOSED" then
+        if ns.GearCompare then
+            ns.GearCompare:OnBankClosed()
+        end
+    elseif event == "PLAYERBANKSLOTS_CHANGED" then
+        if ns.GearCompare then
+            ns.GearCompare:OnBankSlotsChanged()
+        end
+        if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
+            ns.MainFrame:Refresh(false)
+        end
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() and ns.MainFrame.state.selectedTab == "COMPARE" then
+            ns.MainFrame:Refresh(false)
         end
     elseif event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
         Log("INFO", "Core", "%s - re-detecting spec", event)
