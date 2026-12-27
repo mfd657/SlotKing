@@ -242,7 +242,13 @@ function GearCompareUI:Create(parent)
 
     local function onSlotClick(slotID)
         GC:SelectSlot(slotID)
-        self:Refresh()
+        if GearCompareUI.searchActive and (GC.submittedQuery or "") ~= "" then
+            GearCompareUI:SubmitSearch()
+            GearCompareUI:RefreshPaperDoll()
+            GearCompareUI:RefreshStats()
+        else
+            self:Refresh()
+        end
     end
 
     for i, slotDef in ipairs(ns.PAPERDOLL_LEFT) do
@@ -295,9 +301,15 @@ function GearCompareUI:Create(parent)
     bisHint:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
     self.bisHint = bisHint
 
+    local searchBtn = ns.Widgets.CreateButton(right, 72, 24, "Search", function()
+        GearCompareUI:SubmitSearch()
+    end)
+    searchBtn:SetPoint("TOPRIGHT", -12, -32)
+    self.searchBtn = searchBtn
+
     local searchBox = CreateFrame("EditBox", "SlotKingGearCompareSearch", right, "BackdropTemplate")
     searchBox:SetPoint("TOPLEFT", 12, -32)
-    searchBox:SetPoint("TOPRIGHT", -12, -32)
+    searchBox:SetPoint("RIGHT", searchBtn, "LEFT", -6, 0)
     searchBox:SetHeight(24)
     searchBox:SetAutoFocus(false)
     if searchBox.SetFontObject then
@@ -314,10 +326,22 @@ function GearCompareUI:Create(parent)
         self:ClearFocus()
     end)
     searchBox:SetScript("OnEnterPressed", function(self)
+        GearCompareUI:SubmitSearch()
         self:ClearFocus()
     end)
-    searchBox:SetScript("OnTextChanged", function()
-        GearCompareUI:RefreshPicker()
+    searchBox:SetScript("OnTextChanged", function(self)
+        local text = (self.GetText and self:GetText()) or ""
+        if GearCompareUI.searchHint then
+            if text == "" then
+                GearCompareUI.searchHint:Show()
+            else
+                GearCompareUI.searchHint:Hide()
+            end
+        end
+        -- Typing never starts a search. Clearing the box restores the default list.
+        if text == "" and (GC.submittedQuery or "") ~= "" then
+            GearCompareUI:ClearSearch()
+        end
     end)
     searchBox:SetScript("OnEditFocusGained", function(self)
         self:SetBackdropBorderColor(T.borderBright[1], T.borderBright[2], T.borderBright[3], 1)
@@ -332,6 +356,7 @@ function GearCompareUI:Create(parent)
     searchHint:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 0.8)
     searchHint:SetText("Search AtlasLoot, BiS, bags, bank...")
     self.searchHint = searchHint
+    self.visibleSearchCount = GC.SEARCH_PAGE_SIZE or 15
 
     local statusText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     statusText:SetPoint("TOPLEFT", 12, -60)
@@ -373,6 +398,17 @@ function GearCompareUI:Create(parent)
     local pickerScroll = CreateFrame("ScrollFrame", "SlotKingGearComparePickerScroll", right, "UIPanelScrollFrameTemplate")
     pickerScroll:SetPoint("TOPLEFT", 10, -78)
     pickerScroll:SetPoint("BOTTOMRIGHT", statsPanel, "TOPRIGHT", -22, 8)
+    pickerScroll:SetScript("OnVerticalScroll", function()
+        GearCompareUI:MaybePaginateSearch()
+    end)
+    pickerScroll:SetScript("OnMouseWheel", function()
+        GearCompareUI:MaybePaginateSearch()
+    end)
+    pickerScroll:SetScript("OnUpdate", function()
+        if GearCompareUI.searchActive then
+            GearCompareUI:MaybePaginateSearch()
+        end
+    end)
     self.pickerScroll = pickerScroll
 
     local pickerChild = CreateFrame("Frame", nil, pickerScroll)
@@ -393,6 +429,11 @@ function GearCompareUI:Create(parent)
             GearCompareUI:Refresh()
         end
     end
+    GC.onSearchUpdated = function()
+        if GearCompareUI.panel and GearCompareUI.panel:IsShown() then
+            GearCompareUI:RefreshPicker()
+        end
+    end
 
     return panel
 end
@@ -404,7 +445,7 @@ function GearCompareUI:Show()
     ns.GearCompare:EnsureLoadout()
     ns.GearCompare:ScanBags()
     if ns.GearCompare.atlasIndex == nil then
-        ns.GearCompare:BuildAtlasIndex()
+        ns.GearCompare:StartAtlasIndexBuild()
     end
     self.panel:Show()
     self:Refresh()
@@ -454,17 +495,83 @@ function GearCompareUI:AcquireRow(index)
     return row
 end
 
+function GearCompareUI:GetSearchBoxText()
+    if self.searchBox and self.searchBox.GetText then
+        return self.searchBox:GetText() or ""
+    end
+    return ""
+end
+
+function GearCompareUI:SubmitSearch()
+    local gc = ns.GearCompare
+    local query = self:GetSearchBoxText()
+    if strtrim then
+        query = strtrim(query)
+    else
+        query = string.gsub(query, "^%s*(.-)%s*$", "%1")
+    end
+    if query == "" then
+        self:ClearSearch()
+        return
+    end
+    local state = ns.MainFrame and ns.MainFrame.state or {}
+    local slotID = gc.selectedSlotID or 1
+    local classFile = gc.GetActiveClassFile(state)
+    self.visibleSearchCount = gc.SEARCH_PAGE_SIZE or 15
+    self.searchActive = true
+    gc:BeginGearSearch(query, slotID, classFile, state)
+    self:RefreshPicker()
+end
+
+function GearCompareUI:ClearSearch()
+    local gc = ns.GearCompare
+    gc:ClearGearSearch()
+    self.searchActive = false
+    self.visibleSearchCount = gc.SEARCH_PAGE_SIZE or 15
+    if self.searchBox and self.searchBox.GetText and (self.searchBox:GetText() or "") ~= "" then
+        -- Keep the typed text only when the user is editing; empty box restores defaults.
+    end
+    self:RefreshPicker()
+end
+
+function GearCompareUI:MaybePaginateSearch()
+    if not self.searchActive then
+        return
+    end
+    local gc = ns.GearCompare
+    local total = #(gc.searchResults or {})
+    local page = gc.SEARCH_PAGE_SIZE or 15
+    if (self.visibleSearchCount or page) >= total then
+        return
+    end
+    local scroll = self.pickerScroll
+    local cur = (scroll and scroll.GetVerticalScroll and scroll:GetVerticalScroll()) or 0
+    local maxScroll = 0
+    if scroll and scroll.GetVerticalScrollRange then
+        maxScroll = scroll:GetVerticalScrollRange() or 0
+    end
+    local childH = (self.pickerChild and self.pickerChild.GetHeight and self.pickerChild:GetHeight()) or 0
+    local viewH = (scroll and scroll.GetHeight and scroll:GetHeight()) or 0
+    if maxScroll <= 0 and childH > viewH then
+        maxScroll = childH - viewH
+    end
+    local nearBottom = maxScroll > 0 and cur >= (maxScroll - 48)
+    local needsFill = maxScroll <= 0 and childH > 0 and viewH > 0 and childH <= viewH + 4
+    if nearBottom or needsFill then
+        self.visibleSearchCount = math.min(total, (self.visibleSearchCount or page) + page)
+        self:RefreshPicker()
+    end
+end
+
 function GearCompareUI:RefreshPicker()
     if not self.panel or not self.pickerChild then
         return
     end
     local gc = ns.GearCompare
-    local query = ""
-    if self.searchBox and self.searchBox.GetText then
-        query = self.searchBox:GetText() or ""
-    end
+    local typed = self:GetSearchBoxText()
+    local query = gc.submittedQuery or ""
     if self.searchHint then
-        if query == "" then
+        if typed == "" then
             self.searchHint:Show()
         else
             self.searchHint:Hide()
@@ -497,6 +604,18 @@ function GearCompareUI:RefreshPicker()
     if meta.bankHint then
         statusParts[#statusParts + 1] = meta.bankHint
     end
+    if self.searchActive then
+        local total = meta.searchCount or #(gc.searchResults or {})
+        local shown = math.min(self.visibleSearchCount or (gc.SEARCH_PAGE_SIZE or 15), total)
+        if total > 0 then
+            statusParts[#statusParts + 1] = string.format("Showing %d of %d", shown, total)
+        end
+        if query ~= "" and #query < (gc.SEARCH_MIN_CHARS or 2) then
+            statusParts[#statusParts + 1] = "Type at least 2 characters to search AtlasLoot"
+        end
+    elseif typed ~= "" then
+        statusParts[#statusParts + 1] = "Press Search or Enter"
+    end
     self.statusText:SetText(table.concat(statusParts, "   ·   "))
 
     local y = -2
@@ -518,7 +637,13 @@ function GearCompareUI:RefreshPicker()
         end
         y = y - 18
 
-        for _, item in ipairs(group.items or {}) do
+        local items = group.items or {}
+        local limit = #items
+        if self.searchActive and group.key == "SEARCH" then
+            limit = math.min(#items, self.visibleSearchCount or (gc.SEARCH_PAGE_SIZE or 15))
+        end
+        for i = 1, limit do
+            local item = items[i]
             rowIndex = rowIndex + 1
             local row = self:AcquireRow(rowIndex)
             row:ClearAllPoints()

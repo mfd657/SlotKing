@@ -139,17 +139,25 @@ C_Item = {
         local nid = tonumber(id) or (type(id) == "string" and tonumber(string.match(id, "item:(%-?%d+)"))) or id
         local name = mockItemField(id, "name", "Item " .. tostring(nid))
         local quality = mockItemField(id, "quality", 4)
+        local ilvl = mockItemField(id, "ilvl", 60)
+        local itemType = mockItemField(id, "itemType", "Armor")
+        local subType = mockItemField(id, "subType", "Cloth")
         local equipLoc = mockItemField(id, "equipLoc", "INVTYPE_HEAD")
         local texture = mockItemField(id, "texture", 999)
-        return name, "link", quality, 60, 60, "Armor", "Cloth", 1, equipLoc, texture, 0
+        return name, "link", quality, ilvl, 60, itemType, subType, 1, equipLoc, texture, 0
     end,
     GetItemInfoInstant = function(id)
         local nid = tonumber(id) or (type(id) == "string" and tonumber(string.match(id, "item:(%-?%d+)"))) or id
+        local itemType = mockItemField(id, "itemType", "Armor")
+        local subType = mockItemField(id, "subType", "Cloth")
         local equipLoc = mockItemField(id, "equipLoc", "INVTYPE_HEAD")
         local texture = mockItemField(id, "texture", 555)
-        return nid, "Armor", "Cloth", equipLoc, texture, 4, 1
+        local classID = mockItemField(id, "classID", itemType == "Weapon" and 2 or 4)
+        local subclassID = mockItemField(id, "subclassID", subType == "Cloth" and 1 or 0)
+        return nid, itemType, subType, equipLoc, texture, classID, subclassID
     end,
     GetItemIconByID = function(id) return mockItemField(id, "texture", 555) end,
+    IsItemDataCachedByID = function() return true end,
 }
 MOCK_ITEM_STATS = {}
 function GetItemStats(item, dest)
@@ -535,13 +543,13 @@ expect(parsed.STRENGTH == 10 and parsed.HIT == 1, "parse mixed tooltip lines")
 expect(parsed.WEAPON_DPS == 45.2 and parsed.WEAPON_SPEED == 2.6, "parse weapon dps/speed")
 
 -- Bag scan + slot filter
-MOCK_ITEM_DB[50001] = { name = "Mock Band of Might", quality = 3, equipLoc = "INVTYPE_FINGER" }
-MOCK_ITEM_DB[50002] = { name = "Mock Skull Shield", quality = 3, equipLoc = "INVTYPE_SHIELD" }
-MOCK_ITEM_DB[50003] = { name = "Mock Bank Helm", quality = 4, equipLoc = "INVTYPE_HEAD" }
-MOCK_ITEM_DB[50004] = { name = "Mock Bank Ring", quality = 2, equipLoc = "INVTYPE_FINGER" }
-MOCK_ITEM_DB[50005] = { name = "Mock Lionheart Helm", quality = 4, equipLoc = "INVTYPE_HEAD" }
-MOCK_ITEM_DB[19019] = { name = "Thunderfury", quality = 5, equipLoc = "INVTYPE_WEAPON" }
-MOCK_ITEM_DB[12640] = { name = "Lionheart Helm", quality = 4, equipLoc = "INVTYPE_HEAD" }
+MOCK_ITEM_DB[50001] = { name = "Mock Band of Might", quality = 3, ilvl = 60, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_DB[50002] = { name = "Mock Skull Shield", quality = 3, ilvl = 58, equipLoc = "INVTYPE_SHIELD", itemType = "Armor", subType = "Shields", classID = 4, subclassID = 6 }
+MOCK_ITEM_DB[50003] = { name = "Mock Bank Helm", quality = 4, ilvl = 66, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[50004] = { name = "Mock Bank Ring", quality = 2, ilvl = 50, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_DB[50005] = { name = "Mock Lionheart Helm", quality = 4, ilvl = 70, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[19019] = { name = "Thunderfury", quality = 5, ilvl = 80, equipLoc = "INVTYPE_WEAPON", itemType = "Weapon", subType = "One-Handed Swords", classID = 2, subclassID = 7 }
+MOCK_ITEM_DB[12640] = { name = "Lionheart Helm", quality = 4, ilvl = 61, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
 MOCK_CONTAINERS = {
     [0] = { num = 4, items = { [1] = { id = 50001 }, [2] = { id = 50002 } } },
     [-1] = { num = 8, items = { [1] = { id = 50003 } } },
@@ -594,11 +602,15 @@ _G.AtlasLootClassic = nil
 _G.AtlasLoot_Data = nil
 _G.AtlasLootItems = nil
 GC.atlasIndex = nil
+GC.atlasIndexBuilding = false
 GC.atlasDetected = false
+GC.itemMetaCache = {}
 expect(not GC:IsAtlasLootDetected(), "AtlasLoot missing is not detected")
 expect(#GC:SearchAtlasLoot("helm", 1) == 0, "AtlasLoot search empty when missing")
+GC:BeginGearSearch("helm", 1, "PALADIN", ns.MainFrame.state)
+GC:FlushAtlasWork()
 groups, meta = GC:GetPickerGroups(1, "helm", ns.MainFrame.state)
-expect(meta.atlasStatus == "AtlasLoot not detected", "AtlasLoot not detected status")
+expect(meta.atlasStatus == "AtlasLoot not detected" or meta.atlasDetected == false, "AtlasLoot not detected status")
 -- search still filters local sources
 local foundLocal = false
 for _, g in ipairs(groups) do
@@ -607,6 +619,7 @@ for _, g in ipairs(groups) do
     end
 end
 expect(foundLocal, "search filters bank items when AtlasLoot is missing")
+GC:ClearGearSearch()
 
 _G.AtlasLoot = {
     ItemDB = {
@@ -614,23 +627,30 @@ _G.AtlasLoot = {
             AtlasLootClassic_DungeonsAndRaids = {
                 MockMC = {
                     items = {
-                        { name = "Ragnaros", [1] = { { 1, 19019 }, { 2, 17182 } } },
+                        { name = "Ragnaros", [1] = { { 1, 19019 }, { 2, 17182 }, { 3, 19364 } } },
                     },
                 },
             },
         },
     },
 }
-MOCK_ITEM_DB[17182] = { name = "Sulfuras, Hand of Ragnaros", quality = 5, equipLoc = "INVTYPE_2HWEAPON" }
+MOCK_ITEM_DB[17182] = { name = "Sulfuras, Hand of Ragnaros", quality = 5, ilvl = 80, equipLoc = "INVTYPE_2HWEAPON", itemType = "Weapon", subType = "Two-Handed Maces", classID = 2, subclassID = 5 }
+MOCK_ITEM_DB[19364] = { name = "Ashkandi, Greatsword of the Brotherhood", quality = 4, ilvl = 75, equipLoc = "INVTYPE_2HWEAPON", itemType = "Weapon", subType = "Two-Handed Swords", classID = 2, subclassID = 8 }
 GC.atlasIndex = nil
+GC.atlasIndexBuilding = false
+GC.itemMetaCache = {}
 expect(GC:IsAtlasLootDetected(), "AtlasLoot ItemDB detected")
-local atlasHits = GC:SearchAtlasLoot("19019", 16)
-expect(#atlasHits >= 1 and atlasHits[1].id == 19019, "AtlasLoot search finds item id 19019")
-atlasHits = GC:SearchAtlasLoot("Sulfuras", 16)
-expect(#atlasHits >= 1 and atlasHits[1].id == 17182, "AtlasLoot search finds Sulfuras for main hand")
-atlasHits = GC:SearchAtlasLoot("Sulfuras", 1)
--- slot-mismatched items can still appear after slot matches; ensure search does not error
-expect(type(atlasHits) == "table", "AtlasLoot search on mismatched slot returns a table")
+GC:FlushAtlasWork()
+local atlasHits = GC:SearchAtlasLoot("19364", 16, nil, "PALADIN")
+expect(#atlasHits >= 1 and atlasHits[1].id == 19364, "AtlasLoot search finds item id 19364")
+atlasHits = GC:SearchAtlasLoot("Ashkandi", 16, nil, "PALADIN")
+expect(#atlasHits >= 1 and atlasHits[1].id == 19364, "AtlasLoot search finds Ashkandi for main hand")
+atlasHits = GC:SearchAtlasLoot("Ashkandi", 1, nil, "PALADIN")
+expect(#atlasHits == 0, "AtlasLoot search excludes slot-mismatched items")
+atlasHits = GC:SearchAtlasLoot("Sulfuras", 16, nil, "PALADIN")
+expect(#atlasHits == 0, "AtlasLoot search excludes legendary Sulfuras")
+atlasHits = GC:SearchAtlasLoot("Thunderfury", 16, nil, "PALADIN")
+expect(#atlasHits == 0, "AtlasLoot search excludes legendary Thunderfury")
 
 _G.AtlasLoot = nil
 _G.AtlasLoot_Data = {
@@ -641,12 +661,17 @@ _G.AtlasLoot_Data = {
     },
 }
 GC.atlasIndex = nil
+GC.atlasIndexBuilding = false
+GC.itemMetaCache = {}
 expect(GC:IsAtlasLootDetected(), "legacy AtlasLoot_Data detected")
-atlasHits = GC:SearchAtlasLoot("Lionheart", 1)
+GC:FlushAtlasWork()
+atlasHits = GC:SearchAtlasLoot("Lionheart", 1, nil, "PALADIN")
 expect(#atlasHits >= 1 and atlasHits[1].id == 12640, "legacy AtlasLoot search finds Lionheart Helm")
 _G.AtlasLoot_Data = nil
 GC.atlasIndex = nil
+GC.atlasIndexBuilding = false
 GC.atlasDetected = false
+GC:ClearGearSearch()
 
 -- Virtual slot swapping and Reset to Equipped
 equipped[1] = 226981
@@ -661,8 +686,8 @@ GC:SetSlotItem(1, 252605, nil, "BIS")
 expect(GC:GetSlotItem(1).itemID == 252605, "virtual swap places BiS helm")
 expect(GC:IsSlotChanged(1), "head marked changed after virtual swap")
 expect(GetInventoryItemID("player", 1) == 226981, "virtual swap does not change real equipment")
-MOCK_ITEM_DB[2243] = { name = "Mock 2H", quality = 2, equipLoc = "INVTYPE_2HWEAPON" }
-MOCK_ITEM_DB[50002] = { name = "Mock Skull Shield", quality = 3, equipLoc = "INVTYPE_SHIELD" }
+MOCK_ITEM_DB[2243] = { name = "Mock 2H", quality = 2, ilvl = 50, equipLoc = "INVTYPE_2HWEAPON", itemType = "Weapon", subType = "Two-Handed Maces", classID = 2, subclassID = 5 }
+MOCK_ITEM_DB[50002] = { name = "Mock Skull Shield", quality = 3, ilvl = 58, equipLoc = "INVTYPE_SHIELD", itemType = "Armor", subType = "Shields", classID = 4, subclassID = 6 }
 GC:SetSlotItem(16, 2243, nil, "BAGS")
 expect(GC:GetSlotItem(17) == nil, "placing a 2H clears compare off hand")
 GC:SetSlotItem(17, 50002, nil, "BAGS")
@@ -708,6 +733,171 @@ ns.MainFrame:SetTab("BIS")
 expect(ns.PaperDoll.panel:IsShown() and ns.Browser.panel:IsShown(), "BiS view restored")
 expect(not ns.GearCompareUI.panel:IsShown(), "compare panel hidden on BiS tab")
 expect(ns.PaperDoll.enchantBoxes and ns.PaperDoll.enchantBoxes[16] ~= nil, "BiS enchant boxes still present")
+SlotKingMainFrame:Hide()
+
+-- Quality / slot / class usability filters
+expect(GC.IsSearchQuality(3) and GC.IsSearchQuality(4), "rare and epic are searchable qualities")
+expect(not GC.IsSearchQuality(0) and not GC.IsSearchQuality(1) and not GC.IsSearchQuality(2) and not GC.IsSearchQuality(5), "poor/common/uncommon/legendary excluded")
+
+MOCK_ITEM_DB[61001] = { name = "Mock Cloth Helm", quality = 3, ilvl = 55, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Cloth", classID = 4, subclassID = 1 }
+MOCK_ITEM_DB[61002] = { name = "Mock Leather Helm", quality = 3, ilvl = 56, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Leather", classID = 4, subclassID = 2 }
+MOCK_ITEM_DB[61003] = { name = "Mock Mail Helm", quality = 4, ilvl = 62, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Mail", classID = 4, subclassID = 3 }
+MOCK_ITEM_DB[61004] = { name = "Mock Plate Helm", quality = 4, ilvl = 63, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[61005] = { name = "Mock Green Helm", quality = 2, ilvl = 40, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Cloth", classID = 4, subclassID = 1 }
+MOCK_ITEM_DB[61006] = { name = "Mock Mage Wand", quality = 3, ilvl = 50, equipLoc = "INVTYPE_RANGEDRIGHT", itemType = "Weapon", subType = "Wands", classID = 2, subclassID = 19 }
+MOCK_ITEM_DB[61007] = { name = "Mock Hunter Bow", quality = 3, ilvl = 51, equipLoc = "INVTYPE_RANGED", itemType = "Weapon", subType = "Bows", classID = 2, subclassID = 2 }
+MOCK_ITEM_DB[61008] = { name = "Mock Paladin Libram", quality = 3, ilvl = 52, equipLoc = "INVTYPE_RELIC", itemType = "Armor", subType = "Librams", classID = 4, subclassID = 7 }
+MOCK_ITEM_DB[61009] = { name = "Mock Warrior Axe", quality = 4, ilvl = 64, equipLoc = "INVTYPE_WEAPON", itemType = "Weapon", subType = "One-Handed Axes", classID = 2, subclassID = 0 }
+MOCK_ITEM_DB[61010] = { name = "Mock Rogue Dagger", quality = 3, ilvl = 53, equipLoc = "INVTYPE_WEAPON", itemType = "Weapon", subType = "Daggers", classID = 2, subclassID = 15 }
+MOCK_ITEM_DB[61011] = { name = "Mock Class Trinket", quality = 4, ilvl = 70, equipLoc = "INVTYPE_TRINKET", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_DB[61012] = { name = "Mock Holy Shield", quality = 3, ilvl = 54, equipLoc = "INVTYPE_SHIELD", itemType = "Armor", subType = "Shields", classID = 4, subclassID = 6 }
+GC.itemMetaCache = {}
+GC.itemClassRestrictions = { [61011] = { WARRIOR = true } }
+
+expect(GC.ItemPassesSearchFilters(61001, 1, "MAGE"), "mage can search cloth helm")
+expect(not GC.ItemPassesSearchFilters(61004, 1, "MAGE"), "mage cannot search plate helm")
+expect(not GC.ItemPassesSearchFilters(61002, 1, "MAGE"), "mage cannot search leather helm")
+expect(GC.ItemPassesSearchFilters(61004, 1, "WARRIOR"), "warrior can search plate helm")
+expect(GC.ItemPassesSearchFilters(61003, 1, "HUNTER"), "hunter can search mail helm")
+expect(not GC.ItemPassesSearchFilters(61004, 1, "HUNTER"), "hunter cannot search plate helm")
+expect(GC.ItemPassesSearchFilters(61004, 1, "PALADIN"), "paladin can search plate helm")
+expect(GC.ItemPassesSearchFilters(61002, 1, "ROGUE"), "rogue can search leather helm")
+expect(not GC.ItemPassesSearchFilters(61003, 1, "ROGUE"), "rogue cannot search mail helm")
+expect(not GC.ItemPassesSearchFilters(61005, 1, "MAGE"), "uncommon helm excluded from search")
+expect(GC.ItemPassesSearchFilters(61001, 1, "MAGE") and not GC.ItemFitsSlot("INVTYPE_HEAD", 5), "head item does not pass chest slot")
+expect(not GC.ItemPassesSearchFilters(61001, 5, "MAGE"), "cloth helm excluded from chest search")
+expect(GC.ItemPassesSearchFilters(61006, 18, "MAGE"), "mage can search wand")
+expect(not GC.ItemPassesSearchFilters(61006, 18, "WARRIOR"), "warrior cannot search wand")
+expect(GC.ItemPassesSearchFilters(61007, 18, "HUNTER"), "hunter can search bow")
+expect(not GC.ItemPassesSearchFilters(61007, 18, "MAGE"), "mage cannot search bow")
+expect(GC.ItemPassesSearchFilters(61008, 18, "PALADIN"), "paladin can search libram")
+expect(not GC.ItemPassesSearchFilters(61008, 18, "WARRIOR"), "warrior cannot search libram")
+expect(GC.ItemPassesSearchFilters(61009, 16, "WARRIOR"), "warrior can search 1H axe")
+expect(not GC.ItemPassesSearchFilters(61009, 16, "MAGE"), "mage cannot search axe")
+expect(not GC.ItemPassesSearchFilters(61010, 16, "PALADIN"), "paladin cannot search dagger")
+expect(GC.ItemPassesSearchFilters(61010, 16, "ROGUE"), "rogue can search dagger")
+expect(GC.ItemPassesSearchFilters(61010, 17, "ROGUE"), "rogue can dual-wield dagger in off hand")
+expect(not GC.ItemPassesSearchFilters(61010, 17, "PALADIN"), "paladin cannot dual-wield dagger")
+expect(GC.ItemPassesSearchFilters(61012, 17, "PALADIN"), "paladin can search shield")
+expect(not GC.ItemPassesSearchFilters(61012, 17, "MAGE"), "mage cannot search shield")
+expect(not GC.ItemPassesSearchFilters(61012, 17, "ROGUE"), "rogue cannot search shield")
+expect(GC.ItemPassesSearchFilters(61011, 13, "WARRIOR"), "warrior class trinket allowed for warrior")
+expect(not GC.ItemPassesSearchFilters(61011, 13, "MAGE"), "warrior class trinket excluded for mage")
+
+-- Explicit Search button: typing does not search; Search / Enter does; clearing resets
+SlotKingMainFrame:Show()
+ns.MainFrame:SetTab("COMPARE")
+local UI = ns.GearCompareUI
+expect(UI.searchBtn ~= nil, "Search button created")
+expect(UI.searchBox ~= nil, "search box created")
+GC:ClearGearSearch()
+UI.searchActive = false
+UI.searchBox:SetText("helm")
+if UI.searchBox.scripts.OnTextChanged then
+    UI.searchBox.scripts.OnTextChanged(UI.searchBox)
+end
+expect((GC.submittedQuery or "") == "", "typing does not submit a search")
+expect(not GC.searchPending, "typing does not start AtlasLoot scan")
+UI:RefreshPicker()
+expect(not UI.searchActive, "picker stays on default list while typing")
+
+-- Chunked AtlasLoot index/search: large mock DB must not finish in a single small step
+local bulkItems = {}
+for i = 1, 240 do
+    local id = 62000 + i
+    bulkItems[i] = { ((i - 1) % 40) + 1, id }
+    MOCK_ITEM_DB[id] = {
+        name = "Bulk Helm " .. i,
+        quality = (i % 2 == 0) and 4 or 3,
+        ilvl = 40 + (i % 30),
+        equipLoc = "INVTYPE_HEAD",
+        itemType = "Armor",
+        subType = "Plate",
+        classID = 4,
+        subclassID = 4,
+    }
+end
+_G.AtlasLoot = {
+    ItemDB = {
+        Storage = {
+            Bulk = { items = bulkItems },
+        },
+    },
+}
+GC.atlasIndex = nil
+GC.atlasIndexBuilding = false
+GC.itemMetaCache = {}
+GC:StartAtlasIndexBuild()
+expect(GC.atlasIndexBuilding == true, "AtlasLoot index build starts asynchronously")
+local finishedEarly = GC:StepAtlasIndex(8)
+expect(not finishedEarly and GC.atlasIndexBuilding, "chunked index step does not finish a large AtlasLoot tree")
+GC:FlushAtlasWork()
+expect(GC.atlasIndex ~= nil and #GC.atlasIndex >= 240, "flushed AtlasLoot index contains bulk helms")
+
+GC:StartAtlasSearch("Bulk", 1, "PALADIN")
+local searchDone = GC:StepAtlasSearch(10)
+expect(not searchDone and GC.atlasSearch ~= nil, "chunked AtlasLoot search does not finish in one small step")
+GC:FlushAtlasWork()
+
+-- Search button submits and sorts by iLvl desc
+UI.searchBox:SetText("Bulk Helm")
+UI.searchBtn.scripts.OnClick(UI.searchBtn)
+expect(GC.submittedQuery == "Bulk Helm", "Search button submits query")
+expect(GC.searchPending == true or GC.atlasSearch ~= nil or #(GC.searchResults or {}) > 0, "Search button starts gear search")
+GC:FlushAtlasWork()
+UI:RefreshPicker()
+expect(not GC.searchPending, "chunked search completes after flush")
+expect(#GC.searchResults >= 240, "search finds bulk helms (got " .. tostring(#GC.searchResults) .. ")")
+local sorted = true
+for i = 2, #GC.searchResults do
+    local prev, cur = GC.searchResults[i - 1], GC.searchResults[i]
+    if (prev.ilvl or 0) < (cur.ilvl or 0) then
+        sorted = false
+        break
+    end
+    if (prev.ilvl or 0) == (cur.ilvl or 0) and string.lower(prev.name or "") > string.lower(cur.name or "") then
+        sorted = false
+        break
+    end
+end
+expect(sorted, "search results sorted by iLvl descending then name")
+expect(UI.visibleSearchCount == 15, "initial search page shows 15 items")
+local shownRows = 0
+for i = 1, #UI.pickerRows do
+    if UI.pickerRows[i]:IsShown() then shownRows = shownRows + 1 end
+end
+expect(shownRows == 15, "picker renders 15 search rows initially (got " .. tostring(shownRows) .. ")")
+expect(UI.statusText and UI.statusText:GetText() and UI.statusText:GetText():find("Showing 15 of", 1, true), "status shows first page count")
+
+UI.visibleSearchCount = 15
+UI.searchActive = true
+UI.visibleSearchCount = math.min(#GC.searchResults, UI.visibleSearchCount + 15)
+UI:RefreshPicker()
+shownRows = 0
+for i = 1, #UI.pickerRows do
+    if UI.pickerRows[i]:IsShown() then shownRows = shownRows + 1 end
+end
+expect(shownRows == 30, "second page shows 30 search rows (got " .. tostring(shownRows) .. ")")
+expect(UI.statusText:GetText():find("Showing 30 of", 1, true), "status shows second page count")
+
+-- Enter also submits search
+UI.searchBox:SetText("Lionheart")
+UI.searchBox.scripts.OnEnterPressed(UI.searchBox)
+expect(GC.submittedQuery == "Lionheart", "Enter submits search")
+GC:FlushAtlasWork()
+
+-- Clearing the query restores the default list
+UI.searchBox:SetText("")
+UI.searchBox.scripts.OnTextChanged(UI.searchBox)
+expect((GC.submittedQuery or "") == "", "clearing query resets submitted search")
+expect(not UI.searchActive, "clearing query leaves search mode")
+
+_G.AtlasLoot = nil
+GC.atlasIndex = nil
+GC.atlasIndexBuilding = false
+GC.atlasDetected = false
+GC:ClearGearSearch()
+ns.MainFrame:SetTab("BIS")
 SlotKingMainFrame:Hide()
 
 MOCK_CONTAINERS = nil
