@@ -9,6 +9,8 @@ addon/SlotKing/Data/:
   - ItemLocations.lua        (deduplicated item metadata keyed by itemID)
   - LastUpdated.lua          (per-spec "BIS List Last Updated" dates per source)
   - Rankings_<CLASS>.lua     (one file per class, all specs of that class)
+  - Enchants.lua             (enchant catalog: names, effect text, materials, enchant IDs)
+  - EnchantRecs.lua          (per class/spec/source/phase/slot BiS enchant recommendations)
 
 Usage:
   python3 tools/update_data.py              # fetch (uses cache if < 12h old)
@@ -29,7 +31,18 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from enchants import (
+    WH_ENCHANT_PATH,
+    EnchantCatalog,
+    parse_wowhead_enchant_guide,
+    parse_wtbc_enchants,
+    write_enchant_recs_lua,
+    write_enchants_lua,
+)
+
 SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 DATA_DIR = SCRIPT_DIR.parent / "addon" / "SlotKing" / "Data"
 CACHE_DIR = SCRIPT_DIR.parent / "cache"
 CACHE_MAX_AGE = 12 * 3600
@@ -872,6 +885,10 @@ def main() -> int:
     wt_spec_rankings: dict[str, Any] = {}
     wh_last_updated: dict[str, str] = {}
     summary: list[tuple[str, str, str, int, int]] = []
+    enchant_catalog = EnchantCatalog()
+    # enchant_recs[CLASS][spec][source][phase][slot] = {id, alts}
+    enchant_recs: dict[str, dict[str, dict[str, dict[str, dict[str, Any]]]]] = {c: {} for c in CLASS_ORDER}
+    wt_enchant_raw: dict[tuple[str, str], dict[str, dict[str, dict[str, Any]]]] = {}
 
     # ---- wowtbc.gg ----
     slugs = discover_wtbc_slugs()
@@ -884,15 +901,21 @@ def main() -> int:
         cls, spec = mapping
         raw = fetch_url(WTBC_JSON.format(slug=slug), min_interval=0.6)
         items, phases, phase_defs = parse_wowtbc(raw)
+        wt_enchants = parse_wtbc_enchants(raw, enchant_catalog)
+        if not wt_enchants:
+            warn(f"wowtbc {slug} produced no enchant recommendations")
         for iid, m in items.items():
             wt_items_all.setdefault(iid, m)
         for p in phase_defs:
             if p not in wt_phases_union:
                 wt_phases_union.append(p)
         rankings[cls].setdefault(spec, {})["wowtbc"] = phases
-        wt_spec_rankings[f"{cls}:{spec}"] = phases
+        wt_spec_rankings[f"{cls}:{spec}"] = {"rankings": phases, "enchants": wt_enchants}
+        wt_enchant_raw[(cls, spec)] = wt_enchants
+        enchant_recs[cls].setdefault(spec, {})["wowtbc"] = wt_enchants
         summary.append(("wowtbc", cls, spec, len(phases), count_entries(phases)))
-        print(f"  wowtbc {slug:24s} -> {cls}/{spec}: {len(phases)} phases, {count_entries(phases)} entries")
+        n_ench = sum(len(slots) for slots in wt_enchants.values())
+        print(f"  wowtbc {slug:24s} -> {cls}/{spec}: {len(phases)} phases, {count_entries(phases)} entries, {n_ench} enchant slots")
 
     # ---- Wowhead ----
     paths = discover_wh_paths()
@@ -924,6 +947,44 @@ def main() -> int:
             n = sum(len(v) for v in slots.values())
             summary.append(("wowhead", cls, spec, 1, n))
             print(f"  wowhead {path:36s} tab={str(tab):14s} -> {cls}/{spec}: {len(slots)} slots, {n} entries")
+
+    # ---- Wowhead enchant guides (separate from BiS gear pages) ----
+    print("Wowhead: fetching enchant guides")
+    wh_enchant_html: dict[str, str] = {}
+    for cls in CLASS_ORDER:
+        for spec_key, by_source in rankings[cls].items():
+            path = WH_ENCHANT_PATH.get((cls, spec_key))
+            recs_for_spec: dict[str, dict[str, Any]] = {}
+            if path:
+                url = "https://www.wowhead.com/forever/guide/classes/" + path
+                try:
+                    if path not in wh_enchant_html:
+                        wh_enchant_html[path] = fetch_url(url, min_interval=1.0)
+                    html = wh_enchant_html[path]
+                    recs_for_spec = parse_wowhead_enchant_guide(
+                        html,
+                        parse_wowhead_gatherer(html),
+                        wh_markup(html),
+                        enchant_catalog,
+                        spec_key,
+                        warn,
+                        url,
+                    )
+                except Exception as e:  # noqa: BLE001
+                    warn(f"Wowhead enchant guide {path} failed ({e}); falling back to wowtbc.gg phase1")
+                    recs_for_spec = {}
+            else:
+                warn(f"no Wowhead enchant guide mapping for {cls}/{spec_key}; falling back to wowtbc.gg phase1")
+            if not recs_for_spec:
+                fallback = (wt_enchant_raw.get((cls, spec_key)) or {}).get("phase1") or {}
+                if fallback:
+                    recs_for_spec = fallback
+                    warn(f"Wowhead {cls}/{spec_key} enchants fell back to wowtbc.gg phase1 ({len(fallback)} slots)")
+                else:
+                    warn(f"Wowhead {cls}/{spec_key} has no enchant recommendations and no wowtbc fallback")
+            if recs_for_spec:
+                enchant_recs[cls].setdefault(spec_key, {})["wowhead"] = {"phase1": recs_for_spec}
+                print(f"  wowhead enchants {cls}/{spec_key}: {len(recs_for_spec)} slots")
 
     # ---- merge item metadata ----
     referenced: set[int] = set()
@@ -962,6 +1023,8 @@ def main() -> int:
     write_item_locations_lua(merged)
     wt_last_updated = update_wtbc_spec_dates(wt_spec_rankings)
     write_last_updated_lua({"wowtbc": wt_last_updated, "wowhead": wh_last_updated})
+    write_enchants_lua(DATA_DIR / "Enchants.lua", enchant_catalog)
+    write_enchant_recs_lua(DATA_DIR / "EnchantRecs.lua", enchant_recs, CLASS_ORDER)
 
     written = []
     for cls in CLASS_ORDER:
@@ -980,8 +1043,10 @@ def main() -> int:
             old.unlink()
 
     print(f"\nGenerated in {DATA_DIR}:")
-    for p in [DATA_DIR / "Sources.lua", DATA_DIR / "ItemLocations.lua", DATA_DIR / "LastUpdated.lua"] + written:
+    for p in [DATA_DIR / "Sources.lua", DATA_DIR / "ItemLocations.lua", DATA_DIR / "LastUpdated.lua",
+              DATA_DIR / "Enchants.lua", DATA_DIR / "EnchantRecs.lua"] + written:
         print(f"  - {p.name} ({p.stat().st_size} bytes)")
+    print(f"  enchant catalog entries: {len(enchant_catalog.by_id)}")
     print(f"  unique referenced items: {len(merged)}")
     for src in ("wowtbc", "wowhead"):
         rows = [r for r in summary if r[0] == src]

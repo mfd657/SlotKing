@@ -193,6 +193,55 @@ function Widgets.CreateDropdown(parent, width, height, onSelect)
     return btn
 end
 
+-- Compact enchant status box used on PaperDoll slots and BiS list cards.
+-- status "BIS" -> green border + check; otherwise gold border + sparkle.
+function Widgets.CreateEnchantBox(parent, size)
+    local box = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    box:SetSize(size or 20, size or 20)
+    box:SetFrameLevel((parent.GetFrameLevel and parent:GetFrameLevel() or 1) + 6)
+    Widgets.ApplyBackdrop(box, T.bgDark, T.borderGold, 1)
+    box:EnableMouse(true)
+
+    local check = box:CreateTexture(nil, "OVERLAY")
+    check:SetPoint("CENTER", 0, 0)
+    check:SetSize((size or 20) - 4, (size or 20) - 4)
+    check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    check:Hide()
+    box.check = check
+
+    local sparkle = box:CreateTexture(nil, "OVERLAY")
+    sparkle:SetPoint("CENTER", 0, 0)
+    sparkle:SetSize((size or 20) - 6, (size or 20) - 6)
+    sparkle:SetTexture("Interface\\Cooldown\\star4")
+    sparkle:Hide()
+    box.sparkle = sparkle
+
+    box:Hide()
+    return box
+end
+
+function Widgets.ApplyEnchantBoxState(box, state)
+    if not box then
+        return
+    end
+    if not state then
+        box.state = nil
+        box:Hide()
+        return
+    end
+    box.state = state
+    box:Show()
+    if state.status == "BIS" then
+        box:SetBackdropBorderColor(T.textGreen[1], T.textGreen[2], T.textGreen[3], 1)
+        box.check:Show()
+        box.sparkle:Hide()
+    else
+        box:SetBackdropBorderColor(T.borderBright[1], T.borderBright[2], T.borderBright[3], 1)
+        box.check:Hide()
+        box.sparkle:Show()
+    end
+end
+
 function Widgets.CreateButton(parent, width, height, text, onClick)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(width or 70, height or 22)

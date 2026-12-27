@@ -24,6 +24,7 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+eventFrame:RegisterEvent("UNIT_INVENTORY_CHANGED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 eventFrame:RegisterEvent("PLAYER_TALENT_UPDATE")
 eventFrame:RegisterEvent("TRAIT_CONFIG_UPDATED")
@@ -60,11 +61,12 @@ local function OnEvent(_, event, arg1, ...)
         local st = ns.MainFrame.state
         Log("INFO", "Core", "Initialized UI state: class=%s spec=%s source=%s phase=%s slot=%s",
             tostring(st.selectedClass), tostring(st.selectedSpec), tostring(st.selectedSource), tostring(st.selectedPhase), tostring(st.selectedSlot))
-    elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "BAG_UPDATE_DELAYED" then
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "BAG_UPDATE_DELAYED"
+        or (event == "UNIT_INVENTORY_CHANGED" and arg1 == "player") then
         ns.PlayerState:ScanInventory()
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
-            if event == "PLAYER_EQUIPMENT_CHANGED" then
+            if event == "PLAYER_EQUIPMENT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
                 ns.PaperDoll:RefreshModel()
             end
         end

@@ -77,7 +77,13 @@ local equipped = { [1] = 226981, [5] = 12960, [16] = 2243 }
 function GetInventoryItemID(u, s) return equipped[s] end
 function GetInventoryItemTexture(u, s) return equipped[s] and 12345 or nil end
 function GetInventoryItemQuality(u, s) return equipped[s] and 4 or nil end
-function GetInventoryItemLink(u, s) return nil end
+function GetInventoryItemLink(u, s)
+    local id = equipped[s]
+    if not id then return nil end
+    local ench = MOCK_ENCHANTS and MOCK_ENCHANTS[s] or 0
+    return "|cffa335ee|Hitem:" .. id .. ":" .. ench .. ":0:0:0:0:0:0|h[Mock]|h|r"
+end
+MOCK_ENCHANTS = {}
 C_Container = {
     GetContainerNumSlots = function(b) return 16 end,
     GetContainerItemID = function(b, s) return (b == 0 and s == 1) and 278453 or nil end,
@@ -100,7 +106,18 @@ Minimap:SetSize(140, 140)
 SlashCmdList = {}
 
 local ns = {}
-local dir = "/workspace/SlotKing/addon/SlotKing/"
+local function firstExisting(paths)
+    for _, p in ipairs(paths) do
+        local f = io.open(p .. "SlotKing.toc", "r")
+        if f then f:close(); return p end
+    end
+    return paths[1]
+end
+local dir = firstExisting({
+    "addon/SlotKing/",
+    "/agent/repos/SlotKing/addon/SlotKing/",
+    "/workspace/SlotKing/addon/SlotKing/",
+})
 -- Load in TOC order
 local files = {}
 for line in io.lines(dir .. "SlotKing.toc") do
@@ -267,6 +284,85 @@ for _, line in ipairs(ns.Debug.buffer) do
     if line:find("SelfTest") and line:find("Data tables") then print(line) end
     if line:find("ERROR") then errors = errors + 1; print("LOG ERROR:", line) end
 end
+
+print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
+
+-- Enchant data lookup, item-link parsing, and box state
+expect(ns.EnchantLogic ~= nil, "EnchantLogic loaded")
+expect(ns.Data.Enchants ~= nil and ns.Data.EnchantRecs ~= nil, "enchant data tables loaded")
+expect(ns.EnchantLogic.ParseEnchantIdFromLink("|cffa335ee|Hitem:19019:1900:0:0:0:0:0:0|h[x]|h|r") == 1900, "parse crusader enchant id")
+expect(ns.EnchantLogic.ParseEnchantIdFromLink("item:12640:2543:0:0:0:0:0:0") == 2543, "parse arcanum enchant id")
+expect(ns.EnchantLogic.ParseEnchantIdFromLink("item:12640:0:0:0:0:0:0:0") == nil, "zero enchant id is missing")
+expect(ns.EnchantLogic.ParseEnchantIdFromLink(nil) == nil, "nil link -> nil enchant")
+expect(ns.EnchantLogic.ParseEnchantIdFromLink("") == nil, "empty link -> nil enchant")
+
+local furyMH = ns.EnchantLogic.GetSlotRecommendation("WARRIOR", "Fury", "wowtbc", "phase1", "MAINHAND")
+expect(furyMH and furyMH.id == 20034, "fury wowtbc mainhand recommends Crusader formula 20034")
+local crusader = ns.EnchantLogic.GetCatalogEntry(20034)
+expect(crusader and crusader.enchantId == 1900, "Crusader catalog maps to enchant id 1900")
+expect(crusader and crusader.name:find("Crusader"), "Crusader catalog name")
+expect(ns.EnchantLogic.GetSlotRecommendation("WARRIOR", "Fury", "wowtbc", "phase1", "WAIST") == nil, "waist has no fury enchant rec")
+expect(ns.EnchantLogic.GetSlotRecommendation("WARRIOR", "Fury", "wowtbc", "phase1", "FINGER") == nil, "rings have no fury enchant rec")
+expect(ns.EnchantLogic.GetSlotRecommendation("WARRIOR", "Fury", "wowhead", "phase1", "NECK") ~= nil, "wowhead fury neck enchant exists")
+
+-- Box state: missing / bis / different / no rec
+ns.MainFrame.state.selectedClass = "WARRIOR"
+ns.MainFrame.state.selectedSpec = "Fury"
+ns.MainFrame.state.selectedSource = "wowtbc"
+ns.MainFrame.state.selectedPhase = "phase1"
+equipped[16] = 2243
+MOCK_ENCHANTS[16] = 0
+ns.PlayerState:ScanInventory()
+local missing = ns.EnchantLogic.GetBoxState(16, "MAINHAND", "WARRIOR", "Fury", "wowtbc", "phase1")
+expect(missing and missing.status == "MISSING", "unechanted mainhand is MISSING")
+MOCK_ENCHANTS[16] = 1900
+ns.PlayerState:ScanInventory()
+local bis = ns.EnchantLogic.GetBoxState(16, "MAINHAND", "WARRIOR", "Fury", "wowtbc", "phase1")
+expect(bis and bis.status == "BIS", "crusader mainhand is BIS")
+MOCK_ENCHANTS[16] = 2564
+ns.PlayerState:ScanInventory()
+local diff = ns.EnchantLogic.GetBoxState(16, "MAINHAND", "WARRIOR", "Fury", "wowtbc", "phase1")
+expect(diff and diff.status == "DIFFERENT", "agility enchant on crusader slot is DIFFERENT")
+local noWaist = ns.EnchantLogic.GetBoxState(6, "WAIST", "WARRIOR", "Fury", "wowtbc", "phase1")
+expect(noWaist == nil, "waist box state is nil")
+equipped[16] = nil
+MOCK_ENCHANTS[16] = nil
+ns.PlayerState:ScanInventory()
+local empty = ns.EnchantLogic.GetBoxState(16, "MAINHAND", "WARRIOR", "Fury", "wowtbc", "phase1")
+expect(empty and empty.status == "MISSING" and empty.equippedItemID == nil, "empty mainhand with a rec is MISSING")
+
+-- UI boxes refresh with class/spec/source and equipment
+equipped[16] = 2243
+MOCK_ENCHANTS[16] = 1900
+ns.PlayerState:ScanInventory()
+ns.Browser.callbacks.onClassSelect("WARRIOR")
+ns.Browser.callbacks.onSpecSelect("Fury")
+ns.Browser.callbacks.onSourceSelect("wowtbc")
+ns.Browser.callbacks.onPhaseSelect("phase1")
+SlotKingMainFrame:Show()
+ns.MainFrame:Refresh(true)
+local mhBox = ns.PaperDoll.enchantBoxes and ns.PaperDoll.enchantBoxes[16]
+expect(mhBox ~= nil, "paperdoll mainhand enchant box created")
+expect(mhBox and mhBox:IsShown(), "paperdoll mainhand enchant box shown for fury")
+expect(mhBox and mhBox.state and mhBox.state.status == "BIS", "paperdoll mainhand box is BIS when crusader is equipped")
+local waistBox = ns.PaperDoll.enchantBoxes and ns.PaperDoll.enchantBoxes[6]
+expect(waistBox and not waistBox:IsShown(), "paperdoll waist has no enchant box")
+local card = ns.Browser.cardPool[1]
+expect(card and card.enchantBox ~= nil, "browser card has enchant box")
+-- Find a shown head/mainhand card with a visible box
+local shownCardBox = false
+for i = 1, #ns.Browser.cardPool do
+    local c = ns.Browser.cardPool[i]
+    if c:IsShown() and c.enchantBox and c.enchantBox:IsShown() then
+        shownCardBox = true
+        break
+    end
+end
+expect(shownCardBox, "at least one BiS card shows an enchant box")
+ns.Browser.callbacks.onSpecSelect("Arms")
+ns.MainFrame:Refresh(true)
+expect(ns.PaperDoll.enchantBoxes[16]:IsShown(), "enchant boxes refresh after spec change")
+SlotKingMainFrame:Hide()
 
 print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
 

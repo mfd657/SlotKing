@@ -1988,9 +1988,9 @@ ns.Data.Rankings["MAGE"]["Frost"] = {
                 { id = 278413, rank = "Alt" },
             },
             ["WAIST"] = {
-                { id = 278986, rank = "BiS" },
+                { id = 18405, rank = "BiS" },
+                { id = 278986, rank = "Alt" },
                 { id = 278272, rank = "Alt" },
-                { id = 18405, rank = "Alt" },
                 { id = 278659, rank = "Alt" },
                 { id = 278428, rank = "Alt" },
                 { id = 272393, rank = "Alt" },
