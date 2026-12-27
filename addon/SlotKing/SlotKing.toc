@@ -16,6 +16,8 @@ Data\Enchants.lua
 Data\EnchantRecs.lua
 Data.lua
 EnchantLogic.lua
+ForeverStats.lua
+StatEngine.lua
 Data\Rankings_WARRIOR.lua
 Data\Rankings_PALADIN.lua
 Data\Rankings_HUNTER.lua

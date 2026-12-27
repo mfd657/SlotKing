@@ -8,7 +8,7 @@ Best-in-Slot (BiS) gear browser for **World of Warcraft: Forever** (`1.60.1`), s
 - **All 9 Classes & 30 Specs/Builds:** Defaults to your current character's class and spec, with quick icon switching to inspect any other class or build.
 - **Interactive Tooltips & Ownership Status:** Hover any item to see its tooltip, drop source/location, stat comparison against your equipped gear, and whether you already have it equipped or in your bags.
 - **BiS Enchant Boxes:** Enchantable PaperDoll slots and BiS list cards show a compact status box — green with a check when the equipped item already has the recommended enchant, gold with a sparkle when the enchant is missing or different. Hover a box for the BiS enchant, budget alternatives, equipped status, and materials.
-- **Gear Compare Tab:** Swap virtual items onto the same PaperDoll layout, picking from equipped gear, the active BiS list, bags, a bank scan (cached per character after the first bank visit), or an AtlasLoot search. A live stats panel shows loadout totals and green/red deltas versus currently equipped gear.
+- **Gear Compare Tab:** Swap virtual items onto the same PaperDoll layout, picking from equipped gear, the active BiS list, bags, a bank scan (cached per character after the first bank visit), or an AtlasLoot search. The stats panel uses your live character-sheet baseline, applies talent/buff multipliers to primary-stat swaps, and can optionally apply recommended BiS enchants to unenchanted candidate items.
 - **One-Click Minimap Button:** Left-click to toggle SlotKing, right-click for the diagnostic log, drag to reposition around the minimap.
 
 ## Slash Commands

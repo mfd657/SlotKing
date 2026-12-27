@@ -156,12 +156,15 @@ local STAT_DEFS = {
     { key = "STAMINA", label = "Stamina" },
     { key = "INTELLECT", label = "Intellect" },
     { key = "SPIRIT", label = "Spirit" },
+    { key = "HEALTH", label = "Health" },
+    { key = "MANA", label = "Mana" },
     { key = "ARMOR", label = "Armor" },
     { key = "ATTACK_POWER", label = "Attack Power" },
     { key = "RANGED_ATTACK_POWER", label = "Ranged Attack Power" },
     { key = "SPELL_POWER", label = "Spell Power" },
     { key = "HEALING", label = "Healing Power" },
     { key = "HIT", label = "Hit", percent = true },
+    { key = "EXPERTISE", label = "Expertise", percent = true, decimal = true },
     { key = "CRIT", label = "Crit", percent = true },
     { key = "SPELL_HIT", label = "Spell Hit", percent = true },
     { key = "SPELL_CRIT", label = "Spell Crit", percent = true },
@@ -220,7 +223,11 @@ local GETITEMSTATS_MAP = {
     ITEM_MOD_MANA_REGENERATION = "MP5",
     ITEM_MOD_HEALTH_REGENERATION_SHORT = "HP5",
     ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT = "ARMOR_PEN",
+    ITEM_MOD_EXPERTISE_RATING_SHORT = "EXPERTISE",
+    ITEM_MOD_EXPERTISE_RATING = "EXPERTISE",
     ITEM_MOD_FERAL_ATTACK_POWER_SHORT = "ATTACK_POWER",
+    ITEM_MOD_HEALTH_SHORT = "HEALTH",
+    ITEM_MOD_MANA_SHORT = "MANA",
     RESISTANCE2_NAME = "FIRE_RES",
     RESISTANCE3_NAME = "NATURE_RES",
     RESISTANCE4_NAME = "FROST_RES",
@@ -1705,7 +1712,64 @@ function GearCompare.ParseTooltipLine(line)
     n = string.match(text, "Improves your chance to hit by (%d+)%%")
     if n then return "HIT", tonumber(n) end
 
+    n = string.match(text, "[Rr]educes chance to be [Dd]odged or [Pp]arried by ([%d%.]+)%%")
+    if n then return "EXPERTISE", tonumber(n) end
+    n = string.match(text, "[Ee]xpertise by ([%d%.]+)%%")
+    if n then return "EXPERTISE", tonumber(n) end
+
+    n = string.match(text, "^%+(%d+) Health$")
+    if n then return "HEALTH", tonumber(n) end
+    n = string.match(text, "^(%d+) Health$")
+    if n then return "HEALTH", tonumber(n) end
+    n = string.match(text, "^HP %+(%d+)$")
+    if n then return "HEALTH", tonumber(n) end
+    n = string.match(text, "^%+(%d+) Mana$")
+    if n then return "MANA", tonumber(n) end
+    n = string.match(text, "^Mana %+(%d+)$")
+    if n then return "MANA", tonumber(n) end
+
     return nil
+end
+
+local function ParseCombinedStatLine(text)
+    local stats = {}
+    local found = false
+    for amount, name in string.gmatch(text, "%+?(%d+) (%a+)") do
+        local key = ({
+            Strength = "STRENGTH", Agility = "AGILITY", Stamina = "STAMINA",
+            Intellect = "INTELLECT", Spirit = "SPIRIT", Armor = "ARMOR",
+            Health = "HEALTH", Mana = "MANA",
+        })[name]
+        if key then
+            AddStat(stats, key, tonumber(amount))
+            found = true
+        end
+    end
+    if string.find(text, "All Stats", 1, true) then
+        local n = string.match(text, "%+(%d+) All Stats") or string.match(text, "All Stats %+(%d+)")
+        if n then
+            n = tonumber(n)
+            AddStat(stats, "STRENGTH", n)
+            AddStat(stats, "AGILITY", n)
+            AddStat(stats, "STAMINA", n)
+            AddStat(stats, "INTELLECT", n)
+            AddStat(stats, "SPIRIT", n)
+            found = true
+        end
+    end
+    if string.find(text, "All Resistances", 1, true) then
+        local n = string.match(text, "%+(%d+) All Resistances")
+        if n then
+            n = tonumber(n)
+            AddStat(stats, "FIRE_RES", n)
+            AddStat(stats, "NATURE_RES", n)
+            AddStat(stats, "FROST_RES", n)
+            AddStat(stats, "SHADOW_RES", n)
+            AddStat(stats, "ARCANE_RES", n)
+            found = true
+        end
+    end
+    return found and stats or nil
 end
 
 function GearCompare.ParseTooltipLines(lines)
@@ -1714,7 +1778,12 @@ function GearCompare.ParseTooltipLines(lines)
         return stats
     end
     for _, line in ipairs(lines) do
-        local key, value = GearCompare.ParseTooltipLine(line)
+        local text = StripColors(line)
+        local socket = string.match(text, "^Socket Bonus:%s*(.+)$")
+        if socket then
+            text = socket
+        end
+        local key, value = GearCompare.ParseTooltipLine(text)
         if key and value then
             -- Weapon DPS/speed should replace rather than stack from duplicate lines
             if key == "WEAPON_DPS" or key == "WEAPON_SPEED" then
@@ -1722,8 +1791,59 @@ function GearCompare.ParseTooltipLines(lines)
             else
                 AddStat(stats, key, value)
             end
+        else
+            local combined = ParseCombinedStatLine(text)
+            if combined then
+                for cKey, cValue in pairs(combined) do
+                    AddStat(stats, cKey, cValue)
+                end
+            end
         end
     end
+    return stats
+end
+
+function GearCompare.ParseEnchantText(text)
+    if type(text) ~= "string" or text == "" then
+        return {}
+    end
+    -- Proc enchants such as Crusader have no static sheet stats.
+    if string.find(text, "Crusader", 1, true) or string.find(text, "for 15 sec", 1, true) then
+        return {}
+    end
+    local stats = GearCompare.ParseTooltipLines({ text })
+    local function takeMax(key, value)
+        value = tonumber(value)
+        if key and value then
+            stats[key] = math.max(stats[key] or 0, value)
+        end
+    end
+    takeMax("STRENGTH", string.match(text, "Strength %+(%d+)"))
+    takeMax("AGILITY", string.match(text, "Agility %+(%d+)"))
+    takeMax("STAMINA", string.match(text, "Stamina %+(%d+)"))
+    takeMax("INTELLECT", string.match(text, "Intellect %+(%d+)"))
+    takeMax("SPIRIT", string.match(text, "Spirit %+(%d+)"))
+    takeMax("ARMOR", string.match(text, "Armor %+(%d+)"))
+    takeMax("ARMOR", string.match(text, "^%+(%d+) Armor"))
+    takeMax("SPELL_POWER", string.match(text, "Spell Power %+(%d+)"))
+    takeMax("SPELL_POWER", string.match(text, "%+(%d+) Spell Power"))
+    takeMax("HEALING", string.match(text, "Healing Spells %+(%d+)"))
+    takeMax("SPELL_POWER", string.match(text, "Healing and Spell Damage %+(%d+)"))
+    takeMax("HEALING", string.match(text, "Healing and Spell Damage %+(%d+)"))
+    takeMax("SPELL_POWER", string.match(text, "Damage Spells %+(%d+)"))
+    takeMax("HASTE", string.match(text, "Haste %+(%d+)%%"))
+    takeMax("DODGE", string.match(text, "Dodge %+(%d+)%%"))
+    takeMax("DEFENSE", string.match(text, "Defense %+(%d+)"))
+    takeMax("MP5", string.match(text, "Mana Regen (%d+) per 5"))
+    takeMax("CRIT", string.match(text, "%+(%d+)%% Critical Strike"))
+    takeMax("HEALTH", string.match(text, "HP %+(%d+)"))
+    takeMax("MANA", string.match(text, "Mana %+(%d+)"))
+    takeMax("ATTACK_POWER", string.match(text, "Attack Power %+(%d+)"))
+    takeMax("FIRE_RES", string.match(text, "%+(%d+) Fire Resistance"))
+    takeMax("NATURE_RES", string.match(text, "%+(%d+) Nature Resistance"))
+    takeMax("FROST_RES", string.match(text, "%+(%d+) Frost Resistance"))
+    takeMax("SHADOW_RES", string.match(text, "%+(%d+) Shadow Resistance"))
+    takeMax("ARCANE_RES", string.match(text, "%+(%d+) Arcane Resistance"))
     return stats
 end
 
@@ -1816,24 +1936,152 @@ local function CollectGetItemStats(item)
     for statKey, value in pairs(raw) do
         local mapped = GETITEMSTATS_MAP[statKey]
         if mapped and type(value) == "number" then
+            if mapped == "EXPERTISE" then
+                -- Forever stores Expertise as rating (10 rating = 1%). Tooltips show percent.
+                if value >= 5 then
+                    value = value / 10
+                end
+            end
             AddStat(collected, mapped, value)
         end
     end
     return collected
 end
 
-function GearCompare.GetItemStatsTable(itemID, itemLink)
+function GearCompare.ParseItemLinkParts(link)
+    local parts = { gems = {} }
+    if type(link) ~= "string" or link == "" then
+        return parts
+    end
+    local itemString = string.match(link, "item:([%-?%d:]+)") or link
+    local fields = {}
+    for field in string.gmatch(itemString .. ":", "([^:]*):") do
+        fields[#fields + 1] = field
+    end
+    parts.itemID = tonumber(fields[1])
+    local enchantId = tonumber(fields[2])
+    if enchantId and enchantId ~= 0 then
+        parts.enchantId = enchantId
+    end
+    for i = 3, 6 do
+        local gemID = tonumber(fields[i])
+        if gemID and gemID ~= 0 then
+            parts.gems[#parts.gems + 1] = gemID
+        end
+    end
+    return parts
+end
+
+local function MergePreferHigher(dest, src)
+    if type(src) ~= "table" then
+        return dest
+    end
+    for key, value in pairs(src) do
+        if type(value) == "number" then
+            if dest[key] == nil or value > dest[key] then
+                dest[key] = value
+            end
+        end
+    end
+    return dest
+end
+
+local function AddStats(dest, src)
+    if type(src) ~= "table" then
+        return dest
+    end
+    for key, value in pairs(src) do
+        if type(value) == "number" then
+            AddStat(dest, key, value)
+        end
+    end
+    return dest
+end
+
+function GearCompare.GetEnchantStats(enchantId)
+    if not enchantId then
+        return {}
+    end
+    local entry = ns.EnchantLogic and ns.EnchantLogic.GetCatalogEntryByEnchantId and ns.EnchantLogic.GetCatalogEntryByEnchantId(enchantId)
+    if not entry then
+        return {}
+    end
+    return GearCompare.ParseEnchantText(entry.text or entry.name or "")
+end
+
+function GearCompare.GetApplyBisEnchants()
+    SlotKingDB = SlotKingDB or {}
+    return SlotKingDB.applyBisEnchants == true
+end
+
+function GearCompare.SetApplyBisEnchants(enabled)
+    SlotKingDB = SlotKingDB or {}
+    SlotKingDB.applyBisEnchants = enabled and true or false
+    return SlotKingDB.applyBisEnchants
+end
+
+function GearCompare.GetRecommendedEnchantStats(slotID)
+    local slotKey = SLOT_ID_TO_KEY[slotID]
+    if not slotKey or not ns.EnchantLogic then
+        return {}, nil
+    end
+    local state = ns.MainFrame and ns.MainFrame.state or {}
+    local classFile = state.selectedClass or GearCompare.GetActiveClassFile(state)
+    local specKey = state.selectedSpec
+    local sourceID = state.selectedSource or "wowtbc"
+    local phaseID = state.selectedPhase or "phase1"
+    local rec = ns.EnchantLogic.GetSlotRecommendation(classFile, specKey, sourceID, phaseID, slotKey)
+    if not rec then
+        return {}, nil
+    end
+    local entry = ns.EnchantLogic.GetCatalogEntry(rec.id)
+    if not entry then
+        return {}, rec
+    end
+    return GearCompare.ParseEnchantText(entry.text or ""), entry
+end
+
+function GearCompare.GetItemStatsTable(itemID, itemLink, opts)
+    opts = opts or {}
     local item = itemLink or itemID
     if not item then
         return {}, false
     end
-    local stats = CollectGetItemStats(item)
+    local parts = GearCompare.ParseItemLinkParts(itemLink or (type(item) == "string" and item) or "")
+    local apiStats = CollectGetItemStats(item)
+    if (not next(apiStats)) and itemID and item ~= itemID then
+        apiStats = CollectGetItemStats(itemID)
+    end
     local tipStats = GearCompare.ScanTooltipStats(item)
-    for key, value in pairs(tipStats) do
-        if stats[key] == nil then
-            stats[key] = value
+    local stats = {}
+    local tipHasStats = next(tipStats) ~= nil
+    if tipHasStats then
+        -- Full item-link tooltips include gems, enchants, and socket bonuses.
+        MergePreferHigher(stats, tipStats)
+        for key, value in pairs(apiStats) do
+            if stats[key] == nil then
+                stats[key] = value
+            elseif key ~= "EXPERTISE" and type(value) == "number" and value > stats[key] then
+                stats[key] = value
+            end
+        end
+    else
+        MergePreferHigher(stats, apiStats)
+        -- Headless / uncached tooltip: add gem and enchant stats from the item link.
+        for _, gemID in ipairs(parts.gems) do
+            AddStats(stats, CollectGetItemStats(gemID))
+            AddStats(stats, GearCompare.ScanTooltipStats(gemID))
+        end
+        if parts.enchantId then
+            AddStats(stats, GearCompare.GetEnchantStats(parts.enchantId))
         end
     end
+
+    if opts.applyBisEnchant and not parts.enchantId and opts.slotID then
+        local recStats = GearCompare.GetRecommendedEnchantStats(opts.slotID)
+        AddStats(stats, recStats)
+    end
+
     local cached = GearCompare.GetItemInfo(item) ~= nil
     if not cached and itemID then
         cached = GearCompare.GetItemInfo(itemID) ~= nil
@@ -1841,13 +2089,17 @@ function GearCompare.GetItemStatsTable(itemID, itemLink)
     return stats, cached
 end
 
-local function SumLoadout(loadout)
+local function SumLoadout(loadout, opts)
+    opts = opts or {}
     local totals = {}
     local pending = false
     for _, slotID in ipairs(COMPARE_SLOT_IDS) do
         local entry = loadout and loadout[slotID]
         if entry and entry.itemID then
-            local stats, cached = GearCompare.GetItemStatsTable(entry.itemID, entry.itemLink)
+            local stats, cached = GearCompare.GetItemStatsTable(entry.itemID, entry.itemLink, {
+                slotID = slotID,
+                applyBisEnchant = opts.applyBisEnchant,
+            })
             if not cached then
                 pending = true
             end
@@ -1874,17 +2126,50 @@ function GearCompare:GetEquippedLoadout()
     return loadout
 end
 
+local function NearlyZero(v)
+    return math.abs(v or 0) < 0.0001
+end
+
 function GearCompare:GetStatComparison()
     self:EnsureLoadout()
-    local compareTotals, pendingA = SumLoadout(self.loadout)
-    local equippedTotals, pendingB = SumLoadout(self:GetEquippedLoadout())
+    if ns.StatEngine then
+        ns.StatEngine.Refresh()
+    end
+    local applyBis = self.GetApplyBisEnchants()
+    local compareGear, pendingA = SumLoadout(self.loadout, { applyBisEnchant = applyBis })
+    local equippedGear, pendingB = SumLoadout(self:GetEquippedLoadout(), { applyBisEnchant = false })
+
+    local live = ns.StatEngine and ns.StatEngine.liveAvailable and ns.StatEngine.liveBaseline or nil
+    local talentState = ns.StatEngine and ns.StatEngine.GetTalentState and ns.StatEngine.GetTalentState() or nil
+    local compareTotals, equippedTotals, mode
+
+    if live and ns.StatEngine then
+        mode = "live"
+        equippedTotals = ns.StatEngine.CopyStats(live)
+        -- Keep gear-only secondaries that have no live API on the sheet baseline.
+        for key, value in pairs(equippedGear) do
+            if equippedTotals[key] == nil then
+                equippedTotals[key] = value
+            end
+        end
+        local delta = ns.StatEngine.ComputeAdjustedDelta(compareGear, equippedGear, talentState)
+        compareTotals = ns.StatEngine.ApplyDelta(equippedTotals, delta)
+        compareTotals._delta = delta
+    else
+        mode = "gear"
+        compareTotals = compareGear
+        equippedTotals = equippedGear
+    end
+
     local lines = {}
     for _, def in ipairs(STAT_DEFS) do
         local value = compareTotals[def.key] or 0
         local equipped = equippedTotals[def.key] or 0
         local delta = value - equipped
-        if value ~= 0 or equipped ~= 0 or delta ~= 0 then
-            lines[#lines + 1] = {
+        if def.key == "EXPERTISE" and live and live.EXPERTISE_SECRET then
+            -- Secret expertise: skip delta math until live values are readable.
+        elseif not NearlyZero(value) or not NearlyZero(equipped) or not NearlyZero(delta) then
+            local line = {
                 key = def.key,
                 label = def.label,
                 value = value,
@@ -1893,22 +2178,50 @@ function GearCompare:GetStatComparison()
                 percent = def.percent,
                 decimal = def.decimal,
             }
+            if def.key == "EXPERTISE" then
+                local dual = talentState and talentState.dualWield
+                line.dualWield = dual and true or false
+                line.equippedOH = equippedTotals.EXPERTISE_OH or equipped
+                line.valueOH = compareTotals.EXPERTISE_OH or value
+                line.deltaOH = (line.valueOH or 0) - (line.equippedOH or 0)
+            end
+            lines[#lines + 1] = line
         end
     end
     return {
         compare = compareTotals,
         equipped = equippedTotals,
+        compareGear = compareGear,
+        equippedGear = equippedGear,
         lines = lines,
         pending = pendingA or pendingB,
+        mode = mode,
+        applyBisEnchants = applyBis,
+        talentState = talentState,
     }
 end
 
 function GearCompare.FormatStatValue(line, field)
-    local value = line[field or "value"] or 0
+    field = field or "value"
+    local value = line[field] or 0
+    if line.key == "EXPERTISE" then
+        local ohField = (field == "equipped") and "equippedOH" or "valueOH"
+        local oh = line[ohField]
+        if line.dualWield and oh and math.abs((oh or 0) - value) > 0.049 then
+            return string.format("%.1f%% / %.1f%%", value, oh)
+        end
+        return string.format("%.1f%%", value)
+    end
+    if line.decimal and line.percent then
+        return string.format("%.1f%%", value)
+    end
     if line.decimal then
         return string.format("%.1f", value)
     end
     if line.percent then
+        if math.abs(value - math.floor(value + 0.0001)) > 0.049 then
+            return string.format("%.1f%%", value)
+        end
         return string.format("%d%%", value)
     end
     if math.floor(value) == value then
@@ -1919,15 +2232,32 @@ end
 
 function GearCompare.FormatStatDelta(line)
     local delta = line.delta or 0
-    if delta == 0 then
+    if line.key == "EXPERTISE" then
+        if math.abs(delta) < 0.049 and (not line.dualWield or math.abs(line.deltaOH or 0) < 0.049) then
+            return "0"
+        end
+        local sign = delta > 0 and "+" or ""
+        if line.dualWield and line.deltaOH and math.abs((line.deltaOH or 0) - delta) > 0.049 then
+            local ohSign = (line.deltaOH or 0) > 0 and "+" or ""
+            return sign .. string.format("%.1f%%", delta) .. " / " .. ohSign .. string.format("%.1f%%", line.deltaOH or 0)
+        end
+        return sign .. string.format("%.1f%%", delta)
+    end
+    if math.abs(delta) < 0.0001 then
         return "0"
     end
     local sign = delta > 0 and "+" or ""
+    if line.decimal and line.percent then
+        return sign .. string.format("%.1f%%", delta)
+    end
     if line.decimal then
         return sign .. string.format("%.1f", delta)
     end
     if line.percent then
-        return sign .. string.format("%d%%", delta)
+        if math.abs(delta - math.floor(delta + (delta > 0 and 0.0001 or -0.0001))) > 0.049 then
+            return sign .. string.format("%.1f%%", delta)
+        end
+        return sign .. string.format("%d%%", math.floor(delta + (delta > 0 and 0.5 or -0.5)))
     end
     if math.floor(delta) == delta then
         return sign .. tostring(delta)
