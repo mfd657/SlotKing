@@ -1096,9 +1096,73 @@ expect(math.abs((cmp.compare.EXPERTISE or 0) - 2.4) < 0.05, "expertise compare i
 -- Blessing of Kings stacks multiplicatively with Divine Intellect
 MOCK_AURA_LIST = { { id = 20217, name = "Blessing of Kings" } }
 MOCK_AURAS[20217] = true
+GC.SetIncludeActiveBuffs(true)
 ns.StatEngine.Refresh()
 expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.21) < 0.001, "Kings + Divine Intellect multiply to 1.21")
+expect(ns.StatEngine.liveBaseline.INTELLECT == 150, "buffed mode keeps live intellect 150 with Kings")
+
+-- Unbuffed mode strips Kings % and disables Kings on swap deltas
+GC.SetIncludeActiveBuffs(false)
+ns.StatEngine.Refresh()
+expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.10) < 0.001, "unbuffed mode keeps Divine Intellect and drops Kings")
+expect(math.abs((ns.StatEngine.liveBaseline.INTELLECT or 0) - (150 / 1.10)) < 0.05, "unbuffed intellect divides out Kings +10% (got " .. tostring(ns.StatEngine.liveBaseline.INTELLECT) .. ")")
+GC:ResetToEquipped()
+GC:SetSlotItem(1, 252605, "item:252605:0:0:0:0:0:0:0", "BIS")
+cmp = GC:GetStatComparison()
+expect(cmp.includeActiveBuffs == false, "comparison records unbuffed mode")
+local intelUnbuff
+for _, line in ipairs(cmp.lines) do
+    if line.key == "INTELLECT" then intelUnbuff = line end
+end
+expect(intelUnbuff and math.abs(intelUnbuff.delta - 15.4) < 0.05, "unbuffed swap delta excludes Kings (got " .. tostring(intelUnbuff and intelUnbuff.delta) .. ")")
+
+-- Flat buffs: Arcane Intellect, Fortitude, Blessing of Might
+-- Live sheet includes AI +31 * 1.10 talent, Fort +54 sta, Might +185 AP
+function UnitStat(_, idx)
+    local vals = { [1] = 80, [2] = 50, [3] = 200, [4] = 144.1, [5] = 90 }
+    return vals[idx], vals[idx]
+end
+function UnitHealthMax() return 3500 end
+function UnitPowerMax() return 4000 end
+function UnitAttackPower() return 345, 0, 0 end
+MOCK_AURA_LIST = {
+    { id = 10157, name = "Arcane Intellect" },
+    { id = 10938, name = "Power Word: Fortitude" },
+    { id = 25291, name = "Blessing of Might" },
+}
+GC.SetIncludeActiveBuffs(true)
+ns.StatEngine.Refresh()
+expect(math.abs((ns.StatEngine.liveBaseline.INTELLECT or 0) - 144.1) < 0.05, "buffed mode keeps Arcane Intellect in the live baseline")
+expect(ns.StatEngine.liveBaseline.STAMINA == 200, "buffed mode keeps Fortitude stamina")
+expect(ns.StatEngine.liveBaseline.ATTACK_POWER == 345, "buffed mode keeps Blessing of Might AP")
+
+GC.SetIncludeActiveBuffs(false)
+ns.StatEngine.Refresh()
+expect(math.abs((ns.StatEngine.liveBaseline.INTELLECT or 0) - 110) < 0.05, "unbuffed strips Arcane Intellect after talent scale (got " .. tostring(ns.StatEngine.liveBaseline.INTELLECT) .. ")")
+expect(math.abs((ns.StatEngine.liveBaseline.STAMINA or 0) - 146) < 0.05, "unbuffed strips Fortitude stamina (got " .. tostring(ns.StatEngine.liveBaseline.STAMINA) .. ")")
+expect(math.abs((ns.StatEngine.liveBaseline.HEALTH or 0) - 2690) < 0.5, "unbuffed health unwinds Fortitude stamina (got " .. tostring(ns.StatEngine.liveBaseline.HEALTH) .. ")")
+expect(math.abs((ns.StatEngine.liveBaseline.MANA or 0) - (4000 - 34.1 * 15)) < 1, "unbuffed mana unwinds Arcane Intellect (got " .. tostring(ns.StatEngine.liveBaseline.MANA) .. ")")
+expect(math.abs((ns.StatEngine.liveBaseline.ATTACK_POWER or 0) - 160) < 0.5, "unbuffed strips Blessing of Might AP (got " .. tostring(ns.StatEngine.liveBaseline.ATTACK_POWER) .. ")")
+expect(math.abs((ns.StatEngine.liveBaseline.SPELL_POWER or 0) - (120 - 34.1 * 0.60)) < 0.2, "unbuffed spell power unwinds Champion of the Light from AI intellect")
+expect(math.abs((ns.StatEngine.liveBaseline.SPELL_CRIT or 0) - (4.2 - 34.1 * 0.0167)) < 0.05, "unbuffed spell crit unwinds Arcane Intellect")
+
+-- Tooltip parser covers unknown food/elixir ranks
+local parsedBuff = ns.StatEngine.ParseBuffTooltipLines({
+    "Grilled Squid",
+    "Increases Agility by 10.",
+    "Increases all stats by 10%.",
+})
+expect(parsedBuff.flat.AGILITY == 10, "parse flat agility buff tooltip")
+expect(math.abs((parsedBuff.pct.INTELLECT or 0) - 0.10) < 0.001, "parse Kings-style percent buff tooltip")
+
 MOCK_AURA_LIST = nil
+GC.SetIncludeActiveBuffs(true)
+function UnitStat(_, idx)
+    local vals = { [1] = 80, [2] = 50, [3] = 200, [4] = 150, [5] = 90 }
+    return vals[idx], vals[idx]
+end
+function UnitHealthMax() return 3500 end
+function UnitAttackPower() return 160, 0, 0 end
 
 -- issecretvalue fallback: secret UnitStat forces gear-only totals
 local secretInt = 150
@@ -1120,9 +1184,16 @@ expect(cmp.compare.INTELLECT == 24, "gear fallback compare intellect is 24")
 SlotKingMainFrame:Show()
 ns.MainFrame:SetTab("COMPARE")
 expect(ns.GearCompareUI.bisEnchantToggle ~= nil, "Apply BiS Enchants toggle created")
+expect(ns.GearCompareUI.activeBuffToggle ~= nil, "Include Active Buffs toggle created")
 GC.SetApplyBisEnchants(false)
 ns.GearCompareUI.bisEnchantToggle.scripts.OnClick()
 expect(GC.GetApplyBisEnchants() == true, "toggle click enables Apply BiS Enchants")
+expect(GC.GetIncludeActiveBuffs() == true, "Include Active Buffs defaults on")
+ns.GearCompareUI.activeBuffToggle.scripts.OnClick()
+expect(GC.GetIncludeActiveBuffs() == false, "toggle click disables Include Active Buffs")
+ns.GearCompareUI:RefreshStats()
+ns.GearCompareUI.activeBuffToggle.scripts.OnClick()
+expect(GC.GetIncludeActiveBuffs() == true, "toggle click re-enables Include Active Buffs")
 ns.GearCompareUI:RefreshStats()
 ns.MainFrame:SetTab("BIS")
 SlotKingMainFrame:Hide()
@@ -1134,6 +1205,7 @@ UnitStat = nil
 UnitHealthMax = nil
 GetExpertise = nil
 GC.SetApplyBisEnchants(false)
+GC.SetIncludeActiveBuffs(true)
 
 print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
 if fails > 0 or errors > 0 then os.exit(1) end

@@ -2020,6 +2020,20 @@ function GearCompare.SetApplyBisEnchants(enabled)
     return SlotKingDB.applyBisEnchants
 end
 
+function GearCompare.GetIncludeActiveBuffs()
+    SlotKingDB = SlotKingDB or {}
+    if SlotKingDB.includeActiveBuffs == nil then
+        return true
+    end
+    return SlotKingDB.includeActiveBuffs == true
+end
+
+function GearCompare.SetIncludeActiveBuffs(enabled)
+    SlotKingDB = SlotKingDB or {}
+    SlotKingDB.includeActiveBuffs = enabled and true or false
+    return SlotKingDB.includeActiveBuffs
+end
+
 function GearCompare.GetRecommendedEnchantStats(slotID)
     local slotKey = SLOT_ID_TO_KEY[slotID]
     if not slotKey or not ns.EnchantLogic then
@@ -2132,8 +2146,9 @@ end
 
 function GearCompare:GetStatComparison()
     self:EnsureLoadout()
+    local includeBuffs = self.GetIncludeActiveBuffs()
     if ns.StatEngine then
-        ns.StatEngine.Refresh()
+        ns.StatEngine.Refresh({ includeActiveBuffs = includeBuffs })
     end
     local applyBis = self.GetApplyBisEnchants()
     local compareGear, pendingA = SumLoadout(self.loadout, { applyBisEnchant = applyBis })
@@ -2197,6 +2212,7 @@ function GearCompare:GetStatComparison()
         pending = pendingA or pendingB,
         mode = mode,
         applyBisEnchants = applyBis,
+        includeActiveBuffs = includeBuffs,
         talentState = talentState,
     }
 end

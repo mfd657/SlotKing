@@ -385,7 +385,7 @@ function GearCompareUI:Create(parent)
     self.statsHint = statsHint
 
     local bisToggle = CreateFrame("Button", nil, statsPanel)
-    bisToggle:SetSize(148, 16)
+    bisToggle:SetSize(132, 16)
     bisToggle:SetPoint("TOPLEFT", 10, -24)
     local bisCheck = bisToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     bisCheck:SetPoint("LEFT", 0, 0)
@@ -406,6 +406,29 @@ function GearCompareUI:Create(parent)
         ns.Tooltips.Hide()
     end)
     self.bisEnchantToggle = bisToggle
+
+    local buffToggle = CreateFrame("Button", nil, statsPanel)
+    buffToggle:SetSize(150, 16)
+    buffToggle:SetPoint("LEFT", bisToggle, "RIGHT", 8, 0)
+    local buffCheck = buffToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    buffCheck:SetPoint("LEFT", 0, 0)
+    buffCheck:SetJustifyH("LEFT")
+    buffToggle.label = buffCheck
+    buffToggle:SetScript("OnClick", function()
+        local gc = ns.GearCompare
+        gc.SetIncludeActiveBuffs(not gc.GetIncludeActiveBuffs())
+        GearCompareUI:RefreshStats()
+    end)
+    buffToggle:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Include Active Buffs", T.textGold[1], T.textGold[2], T.textGold[3])
+        GameTooltip:AddLine("When enabled, Equipped stats match the live character sheet, including Kings, Zandalar, class buffs, flasks, and food. When disabled, those buff benefits are stripped and swap deltas use unbuffed talent/racial multipliers.", 0.9, 0.92, 0.95, true)
+        GameTooltip:Show()
+    end)
+    buffToggle:SetScript("OnLeave", function()
+        ns.Tooltips.Hide()
+    end)
+    self.activeBuffToggle = buffToggle
 
     local colEquipped = statsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     colEquipped:SetPoint("TOPRIGHT", statsPanel, "TOPRIGHT", -118, -26)
@@ -755,8 +778,15 @@ function GearCompareUI:RefreshStats()
         self.bisEnchantToggle.label:SetText((on and "|cFFD4AF37[x]|r " or "|cFF98A2B7[ ]|r ") .. "Apply BiS Enchants")
         self.bisEnchantToggle.label:SetTextColor(T.textLight[1], T.textLight[2], T.textLight[3], 1)
     end
+    if self.activeBuffToggle and self.activeBuffToggle.label then
+        local on = gc.GetIncludeActiveBuffs()
+        self.activeBuffToggle.label:SetText((on and "|cFFD4AF37[x]|r " or "|cFF98A2B7[ ]|r ") .. "Include Active Buffs")
+        self.activeBuffToggle.label:SetTextColor(T.textLight[1], T.textLight[2], T.textLight[3], 1)
+    end
     if comparison.pending then
         self.statsHint:SetText("Loading item data...")
+    elseif comparison.mode == "live" and comparison.includeActiveBuffs == false then
+        self.statsHint:SetText("unbuffed")
     elseif comparison.mode == "live" then
         self.statsHint:SetText("live baseline")
     else

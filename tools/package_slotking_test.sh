@@ -38,6 +38,7 @@ replacements = [
     ("SlotKingGearComparePickerScroll", "SlotKingTestGearComparePickerScroll"),
     ("SlotKingGearCompareAtlasWorker", "SlotKingTestGearCompareAtlasWorker"),
     ("SlotKingScanTooltip", "SlotKingTestScanTooltip"),
+    ("SlotKingBuffScanTooltip", "SlotKingTestBuffScanTooltip"),
     ("SlotKingDropdownCatcher", "SlotKingTestDropdownCatcher"),
     ("SlotKingDropdownMenu", "SlotKingTestDropdownMenu"),
     ("SlotKingEnchantTooltip", "SlotKingTestEnchantTooltip"),

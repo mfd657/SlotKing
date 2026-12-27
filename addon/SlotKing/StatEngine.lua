@@ -158,7 +158,19 @@ local function AddMod(mult, stat, amount)
     mult[stat] = (mult[stat] or 1) * (1 + amount)
 end
 
-function StatEngine.RefreshTalentState()
+function StatEngine.GetIncludeActiveBuffs()
+    if ns.GearCompare and ns.GearCompare.GetIncludeActiveBuffs then
+        return ns.GearCompare.GetIncludeActiveBuffs()
+    end
+    return true
+end
+
+function StatEngine.RefreshTalentState(opts)
+    opts = opts or {}
+    local includeBuffs = opts.includeActiveBuffs
+    if includeBuffs == nil then
+        includeBuffs = StatEngine.GetIncludeActiveBuffs()
+    end
     local forever = Forever()
     local classFile = PlayerClass()
     local race = PlayerRace()
@@ -182,7 +194,7 @@ function StatEngine.RefreshTalentState()
     }
 
     local usedGroup = {}
-    if forever and forever.BUFFS then
+    if includeBuffs and forever and forever.BUFFS then
         for _, buff in ipairs(forever.BUFFS) do
             if AuraActive(buff.aura) then
                 local blocked = buff.group and usedGroup[buff.group]
@@ -208,7 +220,8 @@ function StatEngine.RefreshTalentState()
     local racials = forever and forever.RACIALS and forever.RACIALS[race]
     if racials then
         for _, entry in ipairs(racials) do
-            if (not entry.aura) or AuraActive(entry.aura) then
+            local auraOK = (not entry.aura) or (includeBuffs and AuraActive(entry.aura))
+            if auraOK then
                 AddMod(mult, entry.stat, entry.value)
             end
         end
@@ -217,7 +230,7 @@ function StatEngine.RefreshTalentState()
     for _, entry in ipairs(talents) do
         local rank = ranks[entry.node] or 0
         local active = rank > 0
-        if entry.aura and not AuraActive(entry.aura) then
+        if entry.aura and ((not includeBuffs) or not AuraActive(entry.aura)) then
             active = false
         end
         if active then
@@ -244,7 +257,7 @@ function StatEngine.RefreshTalentState()
         end
     end
 
-    local inCat = AuraActive(768)
+    local inCat = includeBuffs and AuraActive(768)
     local state = {
         classFile = classFile,
         race = race,
@@ -254,6 +267,7 @@ function StatEngine.RefreshTalentState()
         mult = mult,
         convert = convert,
         inCat = inCat,
+        includeActiveBuffs = includeBuffs and true or false,
         dualWield = false,
     }
     if UnitAttackSpeed then
@@ -374,9 +388,373 @@ function StatEngine.ReadLiveBaseline()
     return stats
 end
 
-function StatEngine.Refresh()
-    StatEngine.RefreshTalentState()
-    StatEngine.ReadLiveBaseline()
+local PRIMARY_STATS = { "STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT" }
+
+local function AddFlat(dest, src)
+    if type(src) ~= "table" then
+        return
+    end
+    for key, value in pairs(src) do
+        if type(value) == "number" then
+            dest[key] = (dest[key] or 0) + value
+        end
+    end
+end
+
+local function MulPct(dest, src)
+    if type(src) ~= "table" then
+        return
+    end
+    for key, value in pairs(src) do
+        if type(value) == "number" and value ~= 0 then
+            dest[key] = (dest[key] or 1) * (1 + value)
+        end
+    end
+end
+
+function StatEngine.ParseBuffTooltipLines(lines)
+    local parsed = { flat = {}, pct = {}, armor = 0, mp5 = 0, crit = 0, spellCrit = 0 }
+    if type(lines) ~= "table" then
+        return parsed
+    end
+    for _, raw in ipairs(lines) do
+        local text = tostring(raw or "")
+        text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+        text = string.gsub(text, "|r", "")
+        local n
+        n = string.match(text, "[Ii]ncreases all stats by (%d+)%%")
+            or string.match(text, "[Ii]ncreases all attributes by (%d+)%%")
+        if n then
+            n = tonumber(n) / 100
+            parsed.pct.STRENGTH = (parsed.pct.STRENGTH or 0) + n
+            parsed.pct.AGILITY = (parsed.pct.AGILITY or 0) + n
+            parsed.pct.STAMINA = (parsed.pct.STAMINA or 0) + n
+            parsed.pct.INTELLECT = (parsed.pct.INTELLECT or 0) + n
+            parsed.pct.SPIRIT = (parsed.pct.SPIRIT or 0) + n
+        end
+        n = string.match(text, "[Ii]ncreases Strength by (%d+)") or string.match(text, "%+(%d+) Strength")
+        if n then parsed.flat.STRENGTH = (parsed.flat.STRENGTH or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases Agility by (%d+)") or string.match(text, "%+(%d+) Agility")
+        if n then parsed.flat.AGILITY = (parsed.flat.AGILITY or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases Stamina by (%d+)") or string.match(text, "%+(%d+) Stamina")
+        if n then parsed.flat.STAMINA = (parsed.flat.STAMINA or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases Intellect by (%d+)") or string.match(text, "%+(%d+) Intellect")
+        if n then parsed.flat.INTELLECT = (parsed.flat.INTELLECT or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases Spirit by (%d+)") or string.match(text, "%+(%d+) Spirit")
+        if n then parsed.flat.SPIRIT = (parsed.flat.SPIRIT or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases attack power by (%d+)")
+            or string.match(text, "[Ii]ncreases melee attack power by (%d+)")
+            or string.match(text, "%+(%d+) Attack Power")
+        if n then parsed.flat.ATTACK_POWER = (parsed.flat.ATTACK_POWER or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases ranged attack power by (%d+)")
+        if n then parsed.flat.RANGED_ATTACK_POWER = (parsed.flat.RANGED_ATTACK_POWER or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases spell power by (%d+)")
+            or string.match(text, "damage and healing done by magical spells and effects by up to (%d+)")
+        if n then parsed.flat.SPELL_POWER = (parsed.flat.SPELL_POWER or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases armor by (%d+)") or string.match(text, "%+(%d+) Armor")
+        if n then parsed.armor = parsed.armor + tonumber(n) end
+        n = string.match(text, "(%d+) mana per 5")
+        if n then parsed.mp5 = parsed.mp5 + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases health by (%d+)") or string.match(text, "%+(%d+) Health")
+        if n then parsed.flat.HEALTH = (parsed.flat.HEALTH or 0) + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases mana by (%d+)")
+        if n then parsed.flat.MANA = (parsed.flat.MANA or 0) + tonumber(n) end
+        n = string.match(text, "critical strike by (%d+)%%")
+        if n then parsed.crit = parsed.crit + tonumber(n) end
+        n = string.match(text, "spell critical strike by (%d+)%%")
+            or string.match(text, "critical strike with spells by (%d+)%%")
+        if n then parsed.spellCrit = parsed.spellCrit + tonumber(n) end
+        n = string.match(text, "%+(%d+) to all stats") or string.match(text, "all stats by (%d+)")
+        if n and not string.find(text, "%%") then
+            n = tonumber(n)
+            parsed.flat.STRENGTH = (parsed.flat.STRENGTH or 0) + n
+            parsed.flat.AGILITY = (parsed.flat.AGILITY or 0) + n
+            parsed.flat.STAMINA = (parsed.flat.STAMINA or 0) + n
+            parsed.flat.INTELLECT = (parsed.flat.INTELLECT or 0) + n
+            parsed.flat.SPIRIT = (parsed.flat.SPIRIT or 0) + n
+        end
+    end
+    return parsed
+end
+
+local buffScanTooltip = nil
+
+local function ScanBuffTooltip(index)
+    if MOCK_BUFF_TOOLTIPS and MOCK_BUFF_TOOLTIPS[index] then
+        return MOCK_BUFF_TOOLTIPS[index]
+    end
+    if not CreateFrame then
+        return nil
+    end
+    if not buffScanTooltip then
+        local ok, tip = pcall(CreateFrame, "GameTooltip", "SlotKingBuffScanTooltip", UIParent, "GameTooltipTemplate")
+        if ok then
+            buffScanTooltip = tip
+        end
+    end
+    local tip = buffScanTooltip
+    if not tip then
+        return nil
+    end
+    local lines = {}
+    pcall(function()
+        if tip.ClearLines then tip:ClearLines() end
+        if tip.SetOwner and UIParent then tip:SetOwner(UIParent, "ANCHOR_NONE") end
+        if tip.SetUnitBuff then
+            tip:SetUnitBuff("player", index)
+        end
+    end)
+    local count = tip.NumLines and tip:NumLines() or 0
+    for i = 1, count do
+        local fs = _G["SlotKingBuffScanTooltipTextLeft" .. i]
+        local text = fs and fs.GetText and fs:GetText()
+        if text then
+            lines[#lines + 1] = text
+        end
+    end
+    if tip.Hide then
+        pcall(tip.Hide, tip)
+    end
+    return lines
+end
+
+function StatEngine.CollectActiveBuffEffects()
+    local forever = Forever()
+    local effects = {
+        flat = {},
+        pct = {
+            STRENGTH = 1, AGILITY = 1, STAMINA = 1, INTELLECT = 1, SPIRIT = 1,
+            ARMOR = 1, HEALTH = 1, MANA = 1, ATTACK_POWER = 1, RANGED_ATTACK_POWER = 1,
+            SPELL_POWER = 1,
+        },
+        armor = 0,
+        mp5 = 0,
+        crit = 0,
+        spellCrit = 0,
+        names = {},
+    }
+    local usedGroup = {}
+    local seen = {}
+
+    local function consider(spellID, name, index)
+        local key = tostring(spellID or "") .. ":" .. tostring(name or "")
+        if seen[key] then
+            return
+        end
+        seen[key] = true
+        local entry = forever and forever.LookupBuff and forever.LookupBuff(spellID, name) or nil
+        local tip = StatEngine.ParseBuffTooltipLines(ScanBuffTooltip(index) or (entry and entry.tooltip) or nil)
+        if not entry and not next(tip.flat) and not next(tip.pct) and tip.armor == 0 and tip.mp5 == 0 then
+            return
+        end
+        local group = entry and entry.group
+        if group and usedGroup[group] then
+            return
+        end
+        if group then
+            usedGroup[group] = true
+        end
+        effects.names[#effects.names + 1] = name or (entry and entry.name) or tostring(spellID)
+        if entry then
+            AddFlat(effects.flat, entry.flat)
+            MulPct(effects.pct, entry.pct)
+            if entry.allStats then
+                MulPct(effects.pct, {
+                    STRENGTH = entry.allStats, AGILITY = entry.allStats, STAMINA = entry.allStats,
+                    INTELLECT = entry.allStats, SPIRIT = entry.allStats,
+                })
+            end
+            if entry.armor then effects.armor = effects.armor + entry.armor end
+            if entry.mp5 then effects.mp5 = effects.mp5 + entry.mp5 end
+            if entry.crit then effects.crit = effects.crit + entry.crit end
+            if entry.spellCrit then effects.spellCrit = effects.spellCrit + entry.spellCrit end
+        end
+        -- Tooltip values win for rank-accurate flats when present.
+        if next(tip.flat) then
+            for stat, value in pairs(tip.flat) do
+                if entry and entry.flat and entry.flat[stat] then
+                    effects.flat[stat] = (effects.flat[stat] or 0) - entry.flat[stat] + value
+                else
+                    effects.flat[stat] = (effects.flat[stat] or 0) + value
+                end
+            end
+        end
+        if next(tip.pct) and not (entry and entry.pct) then
+            MulPct(effects.pct, tip.pct)
+        end
+        if tip.armor and tip.armor ~= 0 then
+            effects.armor = effects.armor + tip.armor
+        end
+        if tip.mp5 and tip.mp5 ~= 0 then
+            effects.mp5 = effects.mp5 + tip.mp5
+        end
+        if tip.crit and tip.crit ~= 0 then
+            effects.crit = effects.crit + tip.crit
+        end
+        if tip.spellCrit and tip.spellCrit ~= 0 then
+            effects.spellCrit = effects.spellCrit + tip.spellCrit
+        end
+    end
+
+    if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
+        local i = 1
+        while i <= 80 do
+            local data = SafeCall(C_UnitAuras.GetBuffDataByIndex, "player", i)
+            if type(data) ~= "table" then
+                break
+            end
+            consider(SafeNumber(data.spellId) or data.spellId, data.name, i)
+            i = i + 1
+        end
+    end
+    local i = 1
+    while UnitBuff do
+        local name, _, _, _, _, _, _, _, _, spellID = SafeCall(UnitBuff, "player", i)
+        if not name then
+            break
+        end
+        consider(SafeNumber(spellID) or spellID, name, i)
+        i = i + 1
+        if i > 80 then
+            break
+        end
+    end
+    return effects
+end
+
+function StatEngine.StripActiveBuffs(stats, talentState)
+    if type(stats) ~= "table" then
+        return stats
+    end
+    talentState = talentState or StatEngine.GetTalentState()
+    local forever = Forever()
+    local classFile = talentState.classFile or PlayerClass()
+    local talentMult = talentState.mult or {}
+    local convert = talentState.convert or {}
+    local effects = StatEngine.CollectActiveBuffEffects()
+    StatEngine.lastBuffEffects = effects
+
+    local livePrimary = {}
+    for _, key in ipairs(PRIMARY_STATS) do
+        livePrimary[key] = stats[key] or 0
+    end
+
+    -- Classic/Forever order: flats (gear + buffs) first, then % multipliers.
+    -- Reverse: divide out % buffs, then subtract flat buffs scaled by remaining talent/racial multipliers.
+    for _, key in ipairs(PRIMARY_STATS) do
+        local pct = effects.pct[key] or 1
+        if pct == 0 then pct = 1 end
+        local unbuffed = (stats[key] or 0) / pct
+        local flat = effects.flat[key] or 0
+        unbuffed = unbuffed - flat * (talentMult[key] or 1)
+        if unbuffed < 0 then unbuffed = 0 end
+        stats[key] = unbuffed
+    end
+
+    local dStr = (stats.STRENGTH or 0) - livePrimary.STRENGTH
+    local dAgi = (stats.AGILITY or 0) - livePrimary.AGILITY
+    local dSta = (stats.STAMINA or 0) - livePrimary.STAMINA
+    local dInt = (stats.INTELLECT or 0) - livePrimary.INTELLECT
+    local dSpi = (stats.SPIRIT or 0) - livePrimary.SPIRIT
+
+    local healthMult = talentMult.HEALTH or 1
+    local manaMult = talentMult.MANA or 1
+    local armorMult = talentMult.ARMOR or 1
+
+    if stats.HEALTH then
+        local healthPct = effects.pct.HEALTH or 1
+        if healthPct == 0 then healthPct = 1 end
+        stats.HEALTH = stats.HEALTH / healthPct
+        stats.HEALTH = stats.HEALTH + dSta * (forever.HEALTH_PER_STAMINA or 15) * healthMult
+        stats.HEALTH = stats.HEALTH - (effects.flat.HEALTH or 0)
+        if stats.HEALTH < 0 then stats.HEALTH = 0 end
+    end
+    if stats.MANA then
+        stats.MANA = stats.MANA + dInt * (forever.MANA_PER_INTELLECT or 15) * manaMult
+        stats.MANA = stats.MANA - (effects.flat.MANA or 0)
+        if stats.MANA < 0 then stats.MANA = 0 end
+    end
+
+    if stats.ARMOR then
+        local armorPct = effects.pct.ARMOR or 1
+        if armorPct == 0 then armorPct = 1 end
+        stats.ARMOR = stats.ARMOR / armorPct
+        stats.ARMOR = stats.ARMOR + dAgi * (forever.ARMOR_PER_AGILITY or 2) * armorMult
+        stats.ARMOR = stats.ARMOR + dInt * (convert.INT_TO_ARMOR or 0) * armorMult
+        stats.ARMOR = stats.ARMOR - (effects.armor or 0)
+        if stats.ARMOR < 0 then stats.ARMOR = 0 end
+    end
+
+    local apPerStr = (forever.AP_PER_STR and forever.AP_PER_STR[classFile]) or 1
+    local apPerAgi = (forever.AP_PER_AGI and forever.AP_PER_AGI[classFile]) or 0
+    if stats.ATTACK_POWER then
+        local apPct = effects.pct.ATTACK_POWER or 1
+        if apPct == 0 then apPct = 1 end
+        stats.ATTACK_POWER = stats.ATTACK_POWER / apPct
+        stats.ATTACK_POWER = stats.ATTACK_POWER + dStr * apPerStr + dAgi * apPerAgi + dInt * (convert.INT_TO_AP or 0)
+        stats.ATTACK_POWER = stats.ATTACK_POWER - (effects.flat.ATTACK_POWER or 0)
+        if stats.ATTACK_POWER < 0 then stats.ATTACK_POWER = 0 end
+    end
+    local rapPerAgi = (forever.RAP_PER_AGI and forever.RAP_PER_AGI[classFile]) or 0
+    if stats.RANGED_ATTACK_POWER then
+        local rapPct = effects.pct.RANGED_ATTACK_POWER or 1
+        if rapPct == 0 then rapPct = 1 end
+        stats.RANGED_ATTACK_POWER = stats.RANGED_ATTACK_POWER / rapPct
+        stats.RANGED_ATTACK_POWER = stats.RANGED_ATTACK_POWER + dAgi * rapPerAgi + dInt * (convert.INT_TO_RAP or 0)
+        stats.RANGED_ATTACK_POWER = stats.RANGED_ATTACK_POWER - (effects.flat.RANGED_ATTACK_POWER or effects.flat.ATTACK_POWER or 0)
+        if stats.RANGED_ATTACK_POWER < 0 then stats.RANGED_ATTACK_POWER = 0 end
+    end
+
+    if stats.SPELL_POWER then
+        local spPct = effects.pct.SPELL_POWER or 1
+        if spPct == 0 then spPct = 1 end
+        stats.SPELL_POWER = stats.SPELL_POWER / spPct
+        stats.SPELL_POWER = stats.SPELL_POWER + dInt * (convert.INT_TO_SP or 0) + dSpi * (convert.SPI_TO_SP or 0)
+        stats.SPELL_POWER = stats.SPELL_POWER - (effects.flat.SPELL_POWER or 0)
+        if stats.SPELL_POWER < 0 then stats.SPELL_POWER = 0 end
+    end
+    if stats.HEALING then
+        stats.HEALING = stats.HEALING + dInt * (convert.INT_TO_HEAL or 0) + dSpi * (convert.SPI_TO_HEAL or 0)
+        stats.HEALING = stats.HEALING - (effects.flat.HEALING or effects.flat.SPELL_POWER or 0)
+        if stats.HEALING < 0 then stats.HEALING = 0 end
+    end
+
+    local critPerAgi = (forever.CRIT_PER_AGI and forever.CRIT_PER_AGI[classFile]) or 0
+    local dodgePerAgi = (forever.DODGE_PER_AGI and forever.DODGE_PER_AGI[classFile]) or 0
+    local spellCritPerInt = (forever.SPELL_CRIT_PER_INT and forever.SPELL_CRIT_PER_INT[classFile]) or 0
+    if stats.CRIT then
+        stats.CRIT = stats.CRIT + dAgi * critPerAgi - (effects.crit or 0)
+    end
+    if stats.SPELL_CRIT then
+        stats.SPELL_CRIT = stats.SPELL_CRIT + dInt * spellCritPerInt - (effects.spellCrit or 0)
+    end
+    if stats.DODGE then
+        stats.DODGE = stats.DODGE + dAgi * dodgePerAgi
+    end
+    if stats.MP5 then
+        local mp5PerSpi = (forever.MP5_PER_SPIRIT and forever.MP5_PER_SPIRIT[classFile]) or 0
+        stats.MP5 = stats.MP5 + dSpi * mp5PerSpi - (effects.mp5 or 0)
+        if stats.MP5 < 0 then stats.MP5 = 0 end
+    end
+    if stats.BLOCK_VALUE and forever.CAN_BLOCK and forever.CAN_BLOCK[classFile] then
+        stats.BLOCK_VALUE = stats.BLOCK_VALUE + dStr * (forever.BLOCK_VALUE_PER_STRENGTH or 0.05) * (talentMult.BLOCK_VALUE or 1)
+        if stats.BLOCK_VALUE < 0 then stats.BLOCK_VALUE = 0 end
+    end
+
+    return stats
+end
+
+function StatEngine.Refresh(opts)
+    opts = opts or {}
+    if opts.includeActiveBuffs == nil then
+        opts.includeActiveBuffs = StatEngine.GetIncludeActiveBuffs()
+    end
+    StatEngine.RefreshTalentState(opts)
+    local live = StatEngine.ReadLiveBaseline()
+    if live and not opts.includeActiveBuffs then
+        StatEngine.StripActiveBuffs(live, StatEngine.talentState)
+        StatEngine.liveBaseline = live
+    end
     StatEngine.lastRefresh = GetTime and GetTime() or 0
     return StatEngine.liveBaseline, StatEngine.talentState
 end
@@ -496,7 +874,7 @@ function StatEngine.ApplyDelta(baseline, delta)
     for k in pairs(baseline) do keys[k] = true end
     for k in pairs(delta) do keys[k] = true end
     for k in pairs(keys) do
-        if k ~= "EXPERTISE_SECRET" then
+        if k ~= "EXPERTISE_SECRET" and k ~= "UNBUFFED" and type(baseline[k] or 0) == "number" and type(delta[k] or 0) == "number" then
             local value = (baseline[k] or 0) + (delta[k] or 0)
             if k == "EXPERTISE" or k == "EXPERTISE_OH" or k == "EXPERTISE_RANGED" then
                 if value < 0 then value = 0 end
