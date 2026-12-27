@@ -20,7 +20,7 @@ ns.Data.Sources = {
         id = "wowhead",
         name = "Wowhead",
         url = "https://www.wowhead.com/forever/guides",
-        updated = "2026-12-26",
+        updated = "2026-12-27",
         phases = {
             { id = "phase1", name = "Phase 1" },
         },

@@ -640,9 +640,8 @@ ns.Data.Rankings["PALADIN"]["Holy"] = {
                 { id = 13184, rank = "Option" },
             },
             ["WAIST"] = {
-                { id = 278272, rank = "BiS" },
-                { id = 278392, rank = "Great" },
-                { id = 278967, rank = "Great" },
+                { id = 278392, rank = "BiS" },
+                { id = 278272, rank = "Great" },
                 { id = 14553, rank = "Great" },
                 { id = 278295, rank = "Great" },
                 { id = 272405, rank = "Great" },
@@ -1161,8 +1160,8 @@ ns.Data.Rankings["PALADIN"]["Protection"] = {
                 { id = 272778, rank = "Alt", faction = "Alliance" },
             },
             ["HANDS"] = {
-                { id = 279493, rank = "BiS" },
-                { id = 278277, rank = "Alt" },
+                { id = 278277, rank = "BiS" },
+                { id = 279493, rank = "Alt" },
                 { id = 280925, rank = "Alt" },
                 { id = 278537, rank = "Alt" },
                 { id = 273909, rank = "Alt" },
