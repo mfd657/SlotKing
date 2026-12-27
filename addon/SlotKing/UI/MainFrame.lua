@@ -7,6 +7,7 @@ local MainFrame = {
         selectedSource = "wowtbc",
         selectedPhase = "phase1",
         selectedSlot = "ALL",
+        selectedTab = "BIS",
     },
 }
 ns.MainFrame = MainFrame
@@ -87,8 +88,14 @@ function MainFrame:Create()
         if ns.Debug then ns.Debug:Log("INFO", "MainFrame", "Window shown") end
         local function onShow()
             ns.PlayerState:ScanInventory()
+            if ns.GearCompare then
+                ns.GearCompare:ScanBags()
+            end
             MainFrame:Refresh(false)
             ns.PaperDoll:RefreshModel()
+            if ns.GearCompareUI then
+                ns.GearCompareUI:RefreshModel()
+            end
         end
         if ns.Debug then
             ns.Debug:SafeCall("MainFrame:OnShow", onShow)
@@ -164,14 +171,39 @@ function MainFrame:Create()
     end)
     self.logButton = logBtn
 
-    -- Per-spec "BIS List Last Updated on: <Date>" (centered in the title bar, clear of
-    -- the title on the left and the Log / close buttons on the right)
+    -- Per-spec "BIS List Last Updated on: <Date>" (right side, clear of the tabs and Log / close)
     local lastUpdatedText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    lastUpdatedText:SetPoint("CENTER", titleBar, "CENTER", 0, 0)
-    lastUpdatedText:SetJustifyH("CENTER")
+    lastUpdatedText:SetPoint("RIGHT", logBtn, "LEFT", -10, 0)
+    lastUpdatedText:SetJustifyH("RIGHT")
     lastUpdatedText:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
     lastUpdatedText:SetText("BIS List Last Updated on: Unknown")
     self.lastUpdatedText = lastUpdatedText
+
+    -- Top-level tabs: BiS List (existing view) and Gear Compare
+    local function StyleTab(btn, active)
+        if active then
+            btn:SetBackdropColor(T.bgButtonHov[1], T.bgButtonHov[2], T.bgButtonHov[3], 1)
+            btn:SetBackdropBorderColor(T.borderBright[1], T.borderBright[2], T.borderBright[3], 1)
+            btn.label:SetTextColor(T.textGold[1], T.textGold[2], T.textGold[3], 1)
+        else
+            btn:SetBackdropColor(T.bgButton[1], T.bgButton[2], T.bgButton[3], 1)
+            btn:SetBackdropBorderColor(T.borderSubtle[1], T.borderSubtle[2], T.borderSubtle[3], 0.85)
+            btn.label:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
+        end
+    end
+
+    local tabBis = ns.Widgets.CreateButton(titleBar, 78, 20, "BiS List", function()
+        MainFrame:SetTab("BIS")
+    end)
+    tabBis:SetPoint("LEFT", titleText, "RIGHT", 14, 0)
+    self.tabBis = tabBis
+
+    local tabCompare = ns.Widgets.CreateButton(titleBar, 104, 20, "Gear Compare", function()
+        MainFrame:SetTab("COMPARE")
+    end)
+    tabCompare:SetPoint("LEFT", tabBis, "RIGHT", 6, 0)
+    self.tabCompare = tabCompare
+    self.StyleTab = StyleTab
 
     self.frame = f
 
@@ -238,8 +270,58 @@ function MainFrame:Create()
         end,
     })
 
+    if ns.GearCompareUI then
+        ns.GearCompareUI:Create(f)
+    end
+
+    self:ApplyTabVisibility()
+
     f:Hide()
     return f
+end
+
+function MainFrame:ApplyTabVisibility()
+    local tab = self.state.selectedTab or "BIS"
+    local isCompare = tab == "COMPARE"
+    if ns.PaperDoll and ns.PaperDoll.panel then
+        ns.PaperDoll.panel:SetShown(not isCompare)
+    end
+    if ns.Browser and ns.Browser.panel then
+        ns.Browser.panel:SetShown(not isCompare)
+    end
+    if ns.GearCompareUI and ns.GearCompareUI.panel then
+        if isCompare then
+            if not ns.GearCompareUI.panel:IsShown() then
+                ns.GearCompareUI:Show()
+            end
+        else
+            ns.GearCompareUI:Hide()
+        end
+    end
+    if self.tabBis and self.StyleTab then
+        self.StyleTab(self.tabBis, not isCompare)
+        self.StyleTab(self.tabCompare, isCompare)
+    end
+    if self.lastUpdatedText then
+        self.lastUpdatedText:SetShown(not isCompare)
+    end
+end
+
+function MainFrame:SetTab(tab)
+    if tab ~= "COMPARE" then
+        tab = "BIS"
+    end
+    local prev = self.state.selectedTab
+    self.state.selectedTab = tab
+    if ns.Debug then
+        ns.Debug:Log("INFO", "MainFrame", "Tab changed: %s -> %s", tostring(prev), tostring(tab))
+    end
+    if tab == "COMPARE" and ns.GearCompare then
+        ns.GearCompare:EnsureLoadout()
+        ns.GearCompare:ScanBags()
+    end
+    self:ApplyTabVisibility()
+    self:Refresh(false)
 end
 
 function MainFrame:InitStateFromPlayer()
@@ -288,6 +370,17 @@ function MainFrame:Refresh(resetScroll)
     end
     self:NormalizeState()
     self:UpdateLastUpdatedText()
+    self:ApplyTabVisibility()
+    if self.state.selectedTab == "COMPARE" then
+        if ns.GearCompareUI then
+            if ns.Debug then
+                ns.Debug:SafeCall("GearCompareUI:Refresh", ns.GearCompareUI.Refresh, ns.GearCompareUI)
+            else
+                ns.GearCompareUI:Refresh()
+            end
+        end
+        return
+    end
     if ns.Debug then
         ns.Debug:SafeCall("PaperDoll:Refresh", ns.PaperDoll.Refresh, ns.PaperDoll, self.state)
         ns.Debug:SafeCall("Browser:Refresh", ns.Browser.Refresh, ns.Browser, self.state, resetScroll)

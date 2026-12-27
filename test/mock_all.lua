@@ -53,6 +53,8 @@ UIParent = CreateFrame("Frame", "UIParent")
 DEFAULT_CHAT_FRAME = { AddMessage = function(self, m) print("CHAT: " .. m) end }
 UISpecialFrames = {}
 NUM_BAG_SLOTS = 4
+NUM_BANKBAGSLOTS = 6
+BANK_CONTAINER = -1
 WOW_PROJECT_ID = 18
 WOW_PROJECT_CAMELOT = 18
 GameFontNormal = {}; GameFontHighlightSmall = {}; ChatFontNormal = {}
@@ -66,6 +68,7 @@ C_AddOns = { GetAddOnMetadata = function(n, k) return "0.1.0" end }
 function UnitClass() return "Paladin", "PALADIN", 2 end
 function UnitLevel() return 60 end
 function UnitName() return "Joe" end
+function GetRealmName() return "Forever" end
 function UnitFactionGroup() return "Alliance" end
 C_ClassTalents = { GetActiveConfigID = function() return 7 end }
 C_Traits = {
@@ -84,15 +87,80 @@ function GetInventoryItemLink(u, s)
     return "|cffa335ee|Hitem:" .. id .. ":" .. ench .. ":0:0:0:0:0:0|h[Mock]|h|r"
 end
 MOCK_ENCHANTS = {}
+MOCK_CONTAINERS = nil
+local function mockContainer(bag)
+    if MOCK_CONTAINERS and MOCK_CONTAINERS[bag] then
+        return MOCK_CONTAINERS[bag]
+    end
+    return nil
+end
 C_Container = {
-    GetContainerNumSlots = function(b) return 16 end,
-    GetContainerItemID = function(b, s) return (b == 0 and s == 1) and 278453 or nil end,
+    GetContainerNumSlots = function(b)
+        local c = mockContainer(b)
+        if c then return c.num or 0 end
+        return 16
+    end,
+    GetContainerItemID = function(b, s)
+        local c = mockContainer(b)
+        if c then
+            local it = c.items and c.items[s]
+            return it and it.id or nil
+        end
+        return (b == 0 and s == 1) and 278453 or nil
+    end,
+    GetContainerItemLink = function(b, s)
+        local c = mockContainer(b)
+        if c then
+            local it = c.items and c.items[s]
+            if not it then return nil end
+            return it.link or ("|cffa335ee|Hitem:" .. it.id .. ":0:0:0:0:0:0:0|h[Mock]|h|r")
+        end
+        if b == 0 and s == 1 then
+            return "|cffa335ee|Hitem:278453:0:0:0:0:0:0:0|h[MockBag]|h|r"
+        end
+        return nil
+    end,
 }
+function GetContainerNumSlots(b) return C_Container.GetContainerNumSlots(b) end
+function GetContainerItemID(b, s) return C_Container.GetContainerItemID(b, s) end
+function GetContainerItemLink(b, s) return C_Container.GetContainerItemLink(b, s) end
+
+MOCK_ITEM_DB = {}
+local function mockItemField(id, field, fallback)
+    id = tonumber(id) or (type(id) == "string" and tonumber(string.match(id, "item:(%-?%d+)")))
+    local info = id and MOCK_ITEM_DB[id]
+    if info and info[field] ~= nil then
+        return info[field]
+    end
+    return fallback
+end
 C_Item = {
-    GetItemInfo = function(id) return "Item " .. id, "link", 4, 60, 60, "Armor", "Cloth", 1, "INVTYPE_HEAD", 999, 0 end,
-    GetItemInfoInstant = function(id) return id, "Armor", "Cloth", "INVTYPE_HEAD", 555, 4, 1 end,
-    GetItemIconByID = function(id) return 555 end,
+    GetItemInfo = function(id)
+        local nid = tonumber(id) or (type(id) == "string" and tonumber(string.match(id, "item:(%-?%d+)"))) or id
+        local name = mockItemField(id, "name", "Item " .. tostring(nid))
+        local quality = mockItemField(id, "quality", 4)
+        local equipLoc = mockItemField(id, "equipLoc", "INVTYPE_HEAD")
+        local texture = mockItemField(id, "texture", 999)
+        return name, "link", quality, 60, 60, "Armor", "Cloth", 1, equipLoc, texture, 0
+    end,
+    GetItemInfoInstant = function(id)
+        local nid = tonumber(id) or (type(id) == "string" and tonumber(string.match(id, "item:(%-?%d+)"))) or id
+        local equipLoc = mockItemField(id, "equipLoc", "INVTYPE_HEAD")
+        local texture = mockItemField(id, "texture", 555)
+        return nid, "Armor", "Cloth", equipLoc, texture, 4, 1
+    end,
+    GetItemIconByID = function(id) return mockItemField(id, "texture", 555) end,
 }
+MOCK_ITEM_STATS = {}
+function GetItemStats(item, dest)
+    local id = tonumber(item) or (type(item) == "string" and tonumber(string.match(item, "item:(%-?%d+)")))
+    local src = id and MOCK_ITEM_STATS[id] or nil
+    dest = dest or {}
+    if src then
+        for k, v in pairs(src) do dest[k] = v end
+    end
+    return dest
+end
 Item = { CreateFromItemID = function(self, id) return { ContinueOnItemLoad = function() end, GetItemName = function() return "Item " .. id end, GetItemQuality = function() return 4 end, GetItemIcon = function() return 555 end } end }
 GameTooltip = CreateFrame("GameTooltip", "GameTooltip")
 GameTooltip_ShowCompareItem = function() end
@@ -412,4 +480,235 @@ print("sample label (DRUID Balance, wowtbc):", MF.lastUpdatedText:GetText())
 print("last-updated label checks:", labelChecks)
 SlotKingMainFrame:Hide()
 
+print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
+
+-- Gear Compare: scanning, slot matching, AtlasLoot, virtual swaps, stats
+local GC = ns.GearCompare
+expect(GC ~= nil, "GearCompare loaded")
+expect(ns.GearCompareUI ~= nil, "GearCompareUI loaded")
+expect(ns.MainFrame.tabBis ~= nil and ns.MainFrame.tabCompare ~= nil, "tab buttons created")
+expect(ns.MainFrame.state.selectedTab == "BIS", "default tab is BiS List")
+
+-- Slot equipLoc matching
+expect(GC.ItemFitsSlot("INVTYPE_HEAD", 1), "head fits head slot")
+expect(not GC.ItemFitsSlot("INVTYPE_HEAD", 5), "head does not fit chest")
+expect(GC.ItemFitsSlot("INVTYPE_FINGER", 11) and GC.ItemFitsSlot("INVTYPE_FINGER", 12), "rings fit both finger slots")
+expect(not GC.ItemFitsSlot("INVTYPE_TRINKET", 11), "trinket does not fit finger")
+expect(GC.ItemFitsSlot("INVTYPE_TRINKET", 13) and GC.ItemFitsSlot("INVTYPE_TRINKET", 14), "trinkets fit both trinket slots")
+expect(GC.ItemFitsSlot("INVTYPE_WEAPON", 16) and GC.ItemFitsSlot("INVTYPE_WEAPON", 17), "1H weapon fits MH and OH")
+expect(GC.ItemFitsSlot("INVTYPE_2HWEAPON", 16) and not GC.ItemFitsSlot("INVTYPE_2HWEAPON", 17), "2H fits main hand only")
+expect(GC.ItemFitsSlot("INVTYPE_WEAPONMAINHAND", 16) and not GC.ItemFitsSlot("INVTYPE_WEAPONMAINHAND", 17), "mainhand-only weapon")
+expect(GC.ItemFitsSlot("INVTYPE_WEAPONOFFHAND", 17) and not GC.ItemFitsSlot("INVTYPE_WEAPONOFFHAND", 16), "offhand weapon")
+expect(GC.ItemFitsSlot("INVTYPE_SHIELD", 17) and GC.ItemFitsSlot("INVTYPE_HOLDABLE", 17), "shield and holdable fit off hand")
+expect(not GC.ItemFitsSlot("INVTYPE_SHIELD", 16), "shield does not fit main hand")
+expect(GC.ItemFitsSlot("INVTYPE_RANGED", 18) and GC.ItemFitsSlot("INVTYPE_RANGEDRIGHT", 18), "bows/guns fit ranged")
+expect(GC.ItemFitsSlot("INVTYPE_THROWN", 18) and GC.ItemFitsSlot("INVTYPE_RELIC", 18), "thrown and relic fit ranged")
+expect(not GC.ItemFitsSlot("INVTYPE_RELIC", 16), "relic does not fit main hand")
+expect(GC.ItemFitsSlot("INVTYPE_CLOAK", 15) and GC.ItemFitsSlot("INVTYPE_ROBE", 5), "cloak and robe slots")
+
+-- Tooltip stat parsing (Classic Equip lines)
+local k, v = GC.ParseTooltipLine("+14 Strength")
+expect(k == "STRENGTH" and v == 14, "parse +14 Strength")
+k, v = GC.ParseTooltipLine("Equip: Improves your chance to get a critical strike by 1%.")
+expect(k == "CRIT" and v == 1, "parse crit %")
+k, v = GC.ParseTooltipLine("Equip: Improves your chance to hit by 2%.")
+expect(k == "HIT" and v == 2, "parse hit %")
+k, v = GC.ParseTooltipLine("+28 Attack Power")
+expect(k == "ATTACK_POWER" and v == 28, "parse attack power")
+k, v = GC.ParseTooltipLine("Equip: Increases damage and healing done by magical spells and effects by up to 23.")
+expect(k == "SPELL_POWER" and v == 23, "parse spell power")
+k, v = GC.ParseTooltipLine("Equip: Restores 5 mana per 5 sec.")
+expect(k == "MP5" and v == 5, "parse mp5")
+k, v = GC.ParseTooltipLine("Increased Defense +7")
+expect(k == "DEFENSE" and v == 7, "parse defense")
+k, v = GC.ParseTooltipLine("+4 Sword Skill")
+expect(k == "WEAPON_SKILL" and v == 4, "parse weapon skill")
+k, v = GC.ParseTooltipLine("120 Armor")
+expect(k == "ARMOR" and v == 120, "parse armor")
+local parsed = GC.ParseTooltipLines({
+    "+10 Strength",
+    "Equip: Improves your chance to hit by 1%.",
+    "(45.2 damage per second)",
+    "Speed 2.60",
+})
+expect(parsed.STRENGTH == 10 and parsed.HIT == 1, "parse mixed tooltip lines")
+expect(parsed.WEAPON_DPS == 45.2 and parsed.WEAPON_SPEED == 2.6, "parse weapon dps/speed")
+
+-- Bag scan + slot filter
+MOCK_ITEM_DB[50001] = { name = "Mock Band of Might", quality = 3, equipLoc = "INVTYPE_FINGER" }
+MOCK_ITEM_DB[50002] = { name = "Mock Skull Shield", quality = 3, equipLoc = "INVTYPE_SHIELD" }
+MOCK_ITEM_DB[50003] = { name = "Mock Bank Helm", quality = 4, equipLoc = "INVTYPE_HEAD" }
+MOCK_ITEM_DB[50004] = { name = "Mock Bank Ring", quality = 2, equipLoc = "INVTYPE_FINGER" }
+MOCK_ITEM_DB[50005] = { name = "Mock Lionheart Helm", quality = 4, equipLoc = "INVTYPE_HEAD" }
+MOCK_ITEM_DB[19019] = { name = "Thunderfury", quality = 5, equipLoc = "INVTYPE_WEAPON" }
+MOCK_ITEM_DB[12640] = { name = "Lionheart Helm", quality = 4, equipLoc = "INVTYPE_HEAD" }
+MOCK_CONTAINERS = {
+    [0] = { num = 4, items = { [1] = { id = 50001 }, [2] = { id = 50002 } } },
+    [-1] = { num = 8, items = { [1] = { id = 50003 } } },
+    [5] = { num = 6, items = { [2] = { id = 50004 } } },
+}
+local bags = GC:ScanBags()
+expect(#bags == 2, "bag scan finds 2 items (got " .. tostring(#bags) .. ")")
+local fingerBags = GC:FilterOwnedItems(bags, 11, "BAGS")
+expect(#fingerBags == 1 and fingerBags[1].id == 50001, "bag ring matches finger slot")
+local ohBags = GC:FilterOwnedItems(bags, 17, "BAGS")
+expect(#ohBags == 1 and ohBags[1].id == 50002, "bag shield matches off hand")
+local headBags = GC:FilterOwnedItems(bags, 1, "BAGS")
+expect(#headBags == 0, "bag ring/shield do not match head")
+
+-- Bank never scanned hint, then BANKFRAME_OPENED persistence and re-scan
+if SlotKingDB then SlotKingDB.bankByChar = {} end
+expect(not GC:HasBankScan(), "bank not scanned yet")
+local groups, meta = GC:GetPickerGroups(1, "", ns.MainFrame.state)
+expect(meta.bankHint == "Open your bank once to scan bank items", "bank hint before first scan")
+fire("BANKFRAME_OPENED")
+expect(GC:HasBankScan(), "BANKFRAME_OPENED marks bank scanned")
+local bankItems = GC:GetBankItems()
+expect(#bankItems == 2, "bank scan includes main bank + bank bag (got " .. tostring(#bankItems) .. ")")
+local cache = SlotKingDB.bankByChar[GC.GetCharacterKey()]
+expect(cache and cache.scanned == true and #cache.items == 2, "bank cache persisted per character")
+local headBank = GC:FilterOwnedItems(bankItems, 1, "BANK")
+expect(#headBank == 1 and headBank[1].id == 50003, "bank helm matches head")
+local fingerBank = GC:FilterOwnedItems(bankItems, 12, "BANK")
+expect(#fingerBank == 1 and fingerBank[1].id == 50004, "bank ring matches finger 2")
+
+-- Re-scan on next bank open picks up new items
+MOCK_CONTAINERS[-1].items[3] = { id = 50005 }
+MOCK_CONTAINERS[-1].num = 8
+fire("BANKFRAME_OPENED")
+bankItems = GC:GetBankItems()
+expect(#bankItems == 3, "second bank open rescans (got " .. tostring(#bankItems) .. ")")
+fire("BANKFRAME_CLOSED")
+MOCK_CONTAINERS[-1].items[4] = { id = 50001 }
+fire("PLAYERBANKSLOTS_CHANGED")
+expect(#GC:GetBankItems() == 3, "bank slot change ignored while bank closed")
+GC.bankOpen = true
+fire("PLAYERBANKSLOTS_CHANGED")
+expect(#GC:GetBankItems() == 4, "bank slot change rescans while bank open")
+groups, meta = GC:GetPickerGroups(1, "", ns.MainFrame.state)
+expect(meta.bankScanned == true and meta.bankHint == nil, "bank hint cleared after scan")
+
+-- AtlasLoot adapter: missing fallback + mock databases
+_G.AtlasLoot = nil
+_G.AtlasLootClassic = nil
+_G.AtlasLoot_Data = nil
+_G.AtlasLootItems = nil
+GC.atlasIndex = nil
+GC.atlasDetected = false
+expect(not GC:IsAtlasLootDetected(), "AtlasLoot missing is not detected")
+expect(#GC:SearchAtlasLoot("helm", 1) == 0, "AtlasLoot search empty when missing")
+groups, meta = GC:GetPickerGroups(1, "helm", ns.MainFrame.state)
+expect(meta.atlasStatus == "AtlasLoot not detected", "AtlasLoot not detected status")
+-- search still filters local sources
+local foundLocal = false
+for _, g in ipairs(groups) do
+    for _, it in ipairs(g.items or {}) do
+        if it.id == 50003 or it.id == 50005 then foundLocal = true end
+    end
+end
+expect(foundLocal, "search filters bank items when AtlasLoot is missing")
+
+_G.AtlasLoot = {
+    ItemDB = {
+        Storage = {
+            AtlasLootClassic_DungeonsAndRaids = {
+                MockMC = {
+                    items = {
+                        { name = "Ragnaros", [1] = { { 1, 19019 }, { 2, 17182 } } },
+                    },
+                },
+            },
+        },
+    },
+}
+MOCK_ITEM_DB[17182] = { name = "Sulfuras, Hand of Ragnaros", quality = 5, equipLoc = "INVTYPE_2HWEAPON" }
+GC.atlasIndex = nil
+expect(GC:IsAtlasLootDetected(), "AtlasLoot ItemDB detected")
+local atlasHits = GC:SearchAtlasLoot("19019", 16)
+expect(#atlasHits >= 1 and atlasHits[1].id == 19019, "AtlasLoot search finds item id 19019")
+atlasHits = GC:SearchAtlasLoot("Sulfuras", 16)
+expect(#atlasHits >= 1 and atlasHits[1].id == 17182, "AtlasLoot search finds Sulfuras for main hand")
+atlasHits = GC:SearchAtlasLoot("Sulfuras", 1)
+-- slot-mismatched items can still appear after slot matches; ensure search does not error
+expect(type(atlasHits) == "table", "AtlasLoot search on mismatched slot returns a table")
+
+_G.AtlasLoot = nil
+_G.AtlasLoot_Data = {
+    AtlasLootItems = {
+        LegacyBoss = {
+            { 12640, "INV_Helmet_02", "=q4=Lionheart Helm", "=ds=#s1#" },
+        },
+    },
+}
+GC.atlasIndex = nil
+expect(GC:IsAtlasLootDetected(), "legacy AtlasLoot_Data detected")
+atlasHits = GC:SearchAtlasLoot("Lionheart", 1)
+expect(#atlasHits >= 1 and atlasHits[1].id == 12640, "legacy AtlasLoot search finds Lionheart Helm")
+_G.AtlasLoot_Data = nil
+GC.atlasIndex = nil
+GC.atlasDetected = false
+
+-- Virtual slot swapping and Reset to Equipped
+equipped[1] = 226981
+equipped[16] = 2243
+ns.PlayerState:ScanInventory()
+GC.initialized = false
+GC:ResetToEquipped()
+expect(GC:GetSlotItem(1) and GC:GetSlotItem(1).itemID == 226981, "compare head defaults to equipped")
+expect(GC:GetSlotItem(16) and GC:GetSlotItem(16).itemID == 2243, "compare mainhand defaults to equipped")
+expect(not GC:IsSlotChanged(1), "head unchanged after reset")
+GC:SetSlotItem(1, 252605, nil, "BIS")
+expect(GC:GetSlotItem(1).itemID == 252605, "virtual swap places BiS helm")
+expect(GC:IsSlotChanged(1), "head marked changed after virtual swap")
+expect(GetInventoryItemID("player", 1) == 226981, "virtual swap does not change real equipment")
+MOCK_ITEM_DB[2243] = { name = "Mock 2H", quality = 2, equipLoc = "INVTYPE_2HWEAPON" }
+MOCK_ITEM_DB[50002] = { name = "Mock Skull Shield", quality = 3, equipLoc = "INVTYPE_SHIELD" }
+GC:SetSlotItem(16, 2243, nil, "BAGS")
+expect(GC:GetSlotItem(17) == nil, "placing a 2H clears compare off hand")
+GC:SetSlotItem(17, 50002, nil, "BAGS")
+expect(GC:GetSlotItem(17).itemID == 50002, "off hand accepts shield")
+expect(GC:GetSlotItem(16) == nil, "placing off hand clears 2H main hand")
+GC:ResetToEquipped()
+expect(GC:GetSlotItem(1).itemID == 226981 and GC:GetSlotItem(16).itemID == 2243, "Reset to Equipped restores loadout")
+expect(not GC:IsSlotChanged(1) and not GC:IsSlotChanged(16), "reset clears changed flags")
+
+-- Stat totals and deltas
+MOCK_ITEM_STATS[226981] = { ITEM_MOD_INTELLECT_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8, RESISTANCE0_NAME = 100 }
+MOCK_ITEM_STATS[252605] = { ITEM_MOD_INTELLECT_SHORT = 24, ITEM_MOD_STAMINA_SHORT = 8, RESISTANCE0_NAME = 120 }
+MOCK_ITEM_STATS[2243] = { ITEM_MOD_STRENGTH_SHORT = 5 }
+GC:ResetToEquipped()
+local cmp = GC:GetStatComparison()
+expect((cmp.compare.INTELLECT or 0) == (cmp.equipped.INTELLECT or 0), "reset loadout intellect matches equipped")
+GC:SetSlotItem(1, 252605, nil, "BIS")
+cmp = GC:GetStatComparison()
+expect(cmp.compare.INTELLECT == 24, "compare intellect total is 24 (got " .. tostring(cmp.compare.INTELLECT) .. ")")
+expect(cmp.equipped.INTELLECT == 10, "equipped intellect total is 10")
+local intelLine
+for _, line in ipairs(cmp.lines) do
+    if line.key == "INTELLECT" then intelLine = line end
+end
+expect(intelLine and intelLine.delta == 14, "intellect delta +14")
+expect(GC.FormatStatDelta(intelLine) == "+14", "format +14 intellect delta")
+local armorLine
+for _, line in ipairs(cmp.lines) do
+    if line.key == "ARMOR" then armorLine = line end
+end
+expect(armorLine and armorLine.delta == 20, "armor delta +20")
+
+-- UI tab switch keeps BiS paperdoll intact and opens compare
+SlotKingMainFrame:Show()
+ns.MainFrame:SetTab("COMPARE")
+expect(ns.MainFrame.state.selectedTab == "COMPARE", "SetTab COMPARE")
+expect(ns.GearCompareUI.panel and ns.GearCompareUI.panel:IsShown(), "compare panel shown")
+expect(ns.PaperDoll.panel and not ns.PaperDoll.panel:IsShown(), "BiS paperdoll hidden on compare tab")
+expect(ns.Browser.panel and not ns.Browser.panel:IsShown(), "BiS browser hidden on compare tab")
+ns.GearCompareUI:Refresh()
+expect(ns.GearCompareUI.slotButtons and #ns.GearCompareUI.slotButtons == 19, "compare paperdoll has 19 slot buttons")
+ns.MainFrame:SetTab("BIS")
+expect(ns.PaperDoll.panel:IsShown() and ns.Browser.panel:IsShown(), "BiS view restored")
+expect(not ns.GearCompareUI.panel:IsShown(), "compare panel hidden on BiS tab")
+expect(ns.PaperDoll.enchantBoxes and ns.PaperDoll.enchantBoxes[16] ~= nil, "BiS enchant boxes still present")
+SlotKingMainFrame:Hide()
+
+MOCK_CONTAINERS = nil
 print(string.format("RESULT checks=%d fails=%d errors=%d", checks, fails, errors))
