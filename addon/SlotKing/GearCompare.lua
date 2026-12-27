@@ -8,9 +8,21 @@ local GearCompare = {
     bankOpen = false,
     atlasIndex = nil,
     atlasDetected = false,
+    atlasIndexBuilding = false,
+    atlasMeta = {},
+    itemMetaCache = {},
+    itemClassRestrictions = {},
+    searchResults = {},
+    searchPending = false,
+    submittedQuery = "",
     initialized = false,
 }
 ns.GearCompare = GearCompare
+
+GearCompare.SEARCH_MIN_CHARS = 2
+GearCompare.SEARCH_PAGE_SIZE = 15
+GearCompare.ATLAS_FRAME_BUDGET = 80
+GearCompare.ATLAS_FRAME_MS = 4
 
 local COMPARE_SLOT_IDS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 GearCompare.COMPARE_SLOT_IDS = COMPARE_SLOT_IDS
@@ -55,6 +67,87 @@ local SLOT_EQUIP_LOCS = {
         INVTYPE_THROWN = true,
         INVTYPE_RELIC = true,
     },
+}
+
+-- Classic / Forever level-60 armor: highest wearable armor subclass per class.
+-- 1 Cloth, 2 Leather, 3 Mail, 4 Plate. Miscellaneous (cloaks/jewelry) is unrestricted.
+local CLASS_MAX_ARMOR = {
+    MAGE = 1, PRIEST = 1, WARLOCK = 1,
+    DRUID = 2, ROGUE = 2,
+    HUNTER = 3, SHAMAN = 3,
+    PALADIN = 4, WARRIOR = 4,
+}
+
+local CLASS_CAN_SHIELD = { WARRIOR = true, PALADIN = true, SHAMAN = true }
+local CLASS_DUAL_WIELD = { WARRIOR = true, HUNTER = true, ROGUE = true, SHAMAN = true }
+local CLASS_RELIC_SUBCLASS = {
+    PALADIN = 7, -- Librams
+    DRUID = 8,   -- Idols
+    SHAMAN = 9,  -- Totems
+}
+local CLASS_RELIC_NAME = {
+    PALADIN = "Librams",
+    DRUID = "Idols",
+    SHAMAN = "Totems",
+}
+
+-- Weapon subclass IDs from GetItemInfoInstant (classID 2).
+local WEAPON_SUBCLASS = {
+    AXE1H = 0, AXE2H = 1, BOW = 2, GUN = 3, MACE1H = 4, MACE2H = 5,
+    POLEARM = 6, SWORD1H = 7, SWORD2H = 8, STAFF = 10, FIST = 13,
+    DAGGER = 15, THROWN = 16, CROSSBOW = 18, WAND = 19, FISHING = 20,
+}
+
+local CLASS_WEAPONS = {
+    WARRIOR = {
+        [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true,
+        [6] = true, [7] = true, [8] = true, [10] = true, [13] = true, [15] = true,
+        [16] = true, [18] = true,
+    },
+    PALADIN = {
+        [0] = true, [1] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true,
+    },
+    HUNTER = {
+        [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true,
+        [6] = true, [7] = true, [8] = true, [10] = true, [13] = true, [15] = true,
+        [16] = true, [18] = true,
+    },
+    ROGUE = {
+        [0] = true, [2] = true, [3] = true, [4] = true, [7] = true, [13] = true,
+        [15] = true, [16] = true, [18] = true,
+    },
+    PRIEST = { [4] = true, [10] = true, [15] = true, [19] = true },
+    SHAMAN = {
+        [0] = true, [1] = true, [4] = true, [5] = true, [10] = true, [13] = true, [15] = true,
+    },
+    MAGE = { [7] = true, [10] = true, [15] = true, [19] = true },
+    WARLOCK = { [7] = true, [10] = true, [15] = true, [19] = true },
+    DRUID = { [4] = true, [5] = true, [6] = true, [10] = true, [13] = true, [15] = true },
+}
+
+local WEAPON_SUBTYPE_TO_ID = {
+    ["One-Handed Axes"] = 0, ["Two-Handed Axes"] = 1, ["Bows"] = 2, ["Guns"] = 3,
+    ["One-Handed Maces"] = 4, ["Two-Handed Maces"] = 5, ["Polearms"] = 6,
+    ["One-Handed Swords"] = 7, ["Two-Handed Swords"] = 8, ["Staves"] = 10,
+    ["Fist Weapons"] = 13, ["Daggers"] = 15, ["Thrown"] = 16, ["Crossbows"] = 18,
+    ["Wands"] = 19, ["Fishing Poles"] = 20,
+}
+
+local ARMOR_SUBTYPE_TO_ID = {
+    ["Miscellaneous"] = 0, ["Cloth"] = 1, ["Leather"] = 2, ["Mail"] = 3, ["Plate"] = 4,
+    ["Shields"] = 6, ["Librams"] = 7, ["Idols"] = 8, ["Totems"] = 9,
+}
+
+local CLASS_KEY_ALIASES = {
+    WARRIOR = "WARRIOR", Warrior = "WARRIOR",
+    PALADIN = "PALADIN", Paladin = "PALADIN",
+    HUNTER = "HUNTER", Hunter = "HUNTER",
+    ROGUE = "ROGUE", Rogue = "ROGUE",
+    PRIEST = "PRIEST", Priest = "PRIEST",
+    SHAMAN = "SHAMAN", Shaman = "SHAMAN",
+    MAGE = "MAGE", Mage = "MAGE",
+    WARLOCK = "WARLOCK", Warlock = "WARLOCK",
+    DRUID = "DRUID", Druid = "DRUID",
 }
 
 local STAT_DEFS = {
@@ -259,6 +352,10 @@ function GearCompare.GetItemName(itemID)
     if not itemID then
         return nil
     end
+    local meta = GearCompare.itemMetaCache and GearCompare.itemMetaCache[itemID]
+    if meta and meta.name then
+        return meta.name
+    end
     local name = GearCompare.GetItemInfo(itemID)
     if name then
         return name
@@ -267,6 +364,9 @@ function GearCompare.GetItemName(itemID)
     if loc and loc.name then
         return loc.name
     end
+    if meta and meta.atlasName then
+        return meta.atlasName
+    end
     return "Item #" .. tostring(itemID)
 end
 
@@ -274,12 +374,310 @@ function GearCompare.GetItemQuality(itemID)
     if not itemID then
         return 1
     end
+    local meta = GearCompare.GetItemMeta(itemID)
+    if meta and meta.quality then
+        return meta.quality
+    end
     local _, _, quality = GearCompare.GetItemInfo(itemID)
     if quality then
         return quality
     end
     local loc = ns.Data and ns.Data.ItemLocations and ns.Data.ItemLocations[itemID]
     return (loc and loc.quality) or 1
+end
+
+function GearCompare.GetItemLevel(itemID)
+    if not itemID then
+        return 0
+    end
+    local meta = GearCompare.GetItemMeta(itemID)
+    if meta and meta.ilvl then
+        return meta.ilvl
+    end
+    local _, _, _, ilvl = GearCompare.GetItemInfo(itemID)
+    if ilvl then
+        return ilvl
+    end
+    local loc = ns.Data and ns.Data.ItemLocations and ns.Data.ItemLocations[itemID]
+    return (loc and loc.ilvl) or 0
+end
+
+local function IsItemDataCached(itemID)
+    if not itemID then
+        return false
+    end
+    if C_Item and C_Item.IsItemDataCachedByID then
+        local ok, cached = pcall(C_Item.IsItemDataCachedByID, itemID)
+        if ok then
+            return cached and true or false
+        end
+    end
+    -- Mock / clients without the cache API: GetItemInfo is local and cheap.
+    if not C_Item or not C_Item.IsItemDataCachedByID then
+        return true
+    end
+    return false
+end
+
+local function InstantItemInfo(item)
+    if C_Item and C_Item.GetItemInfoInstant then
+        local ok, itemID, itemType, itemSubType, equipLoc, icon, classID, subclassID = pcall(C_Item.GetItemInfoInstant, item)
+        if ok and itemID then
+            return itemID, itemType, itemSubType, equipLoc, icon, classID, subclassID
+        end
+    end
+    if GetItemInfoInstant then
+        local ok, itemID, itemType, itemSubType, equipLoc, icon, classID, subclassID = pcall(GetItemInfoInstant, item)
+        if ok and itemID then
+            return itemID, itemType, itemSubType, equipLoc, icon, classID, subclassID
+        end
+    end
+    return nil
+end
+
+function GearCompare.GetItemMeta(item, atlasHint)
+    local itemID = GearCompare.ParseItemID(item) or (type(item) == "number" and item) or nil
+    if not itemID then
+        return nil
+    end
+    local cache = GearCompare.itemMetaCache
+    local meta = cache[itemID]
+    if not meta then
+        meta = { id = itemID }
+        cache[itemID] = meta
+    end
+    if atlasHint then
+        if atlasHint.name and not meta.name then
+            meta.name = atlasHint.name
+        end
+        if atlasHint.quality and not meta.quality then
+            meta.quality = atlasHint.quality
+        end
+        if atlasHint.classes then
+            meta.classes = atlasHint.classes
+        end
+        if atlasHint.seenUnrestricted then
+            meta.seenUnrestricted = true
+        end
+    end
+
+    local _, itemType, itemSubType, equipLoc, icon, classID, subclassID = InstantItemInfo(itemID)
+    if itemType then meta.itemType = itemType end
+    if itemSubType then meta.subType = itemSubType end
+    if equipLoc and equipLoc ~= "" then meta.equipLoc = equipLoc end
+    if icon then meta.icon = icon end
+    if classID then meta.classID = classID end
+    if subclassID then meta.subclassID = subclassID end
+
+    local loc = ns.Data and ns.Data.ItemLocations and ns.Data.ItemLocations[itemID]
+    if loc then
+        meta.name = meta.name or loc.name
+        meta.quality = meta.quality or loc.quality
+        meta.ilvl = meta.ilvl or loc.ilvl
+        meta.equipLoc = meta.equipLoc or loc.equipLoc
+        if loc.classes then
+            meta.classes = meta.classes or loc.classes
+        end
+    end
+    if GearCompare.itemClassRestrictions and GearCompare.itemClassRestrictions[itemID] then
+        meta.classes = GearCompare.itemClassRestrictions[itemID]
+    end
+
+    if (not meta.quality or not meta.name or not meta.ilvl or not meta.itemType) and IsItemDataCached(itemID) then
+        local name, _, quality, ilvl, cachedType, cachedSub, cachedLoc, texture = GearCompare.GetItemInfo(itemID)
+        if name then
+            meta.name = name
+            meta.quality = quality or meta.quality
+            meta.ilvl = ilvl or meta.ilvl
+            meta.itemType = cachedType or meta.itemType
+            meta.subType = cachedSub or meta.subType
+            meta.equipLoc = (cachedLoc and cachedLoc ~= "" and cachedLoc) or meta.equipLoc
+            meta.icon = texture or meta.icon
+            meta.cached = true
+        end
+    end
+
+    if meta.classID == nil and meta.itemType == "Weapon" then
+        meta.classID = 2
+    elseif meta.classID == nil and meta.itemType == "Armor" then
+        meta.classID = 4
+    end
+    if meta.subclassID == nil and meta.subType then
+        if meta.classID == 2 or meta.itemType == "Weapon" then
+            meta.subclassID = WEAPON_SUBTYPE_TO_ID[meta.subType]
+        elseif meta.classID == 4 or meta.itemType == "Armor" then
+            meta.subclassID = ARMOR_SUBTYPE_TO_ID[meta.subType]
+        end
+    end
+    return meta
+end
+
+function GearCompare.IsSearchQuality(quality)
+    return quality == 3 or quality == 4
+end
+
+local function ResolveClassFile(classFile)
+    if classFile and CLASS_MAX_ARMOR[classFile] then
+        return classFile
+    end
+    if ns.PlayerState and ns.PlayerState.GetPlayerClass then
+        local _, detected = ns.PlayerState:GetPlayerClass()
+        if detected and CLASS_MAX_ARMOR[detected] then
+            return detected
+        end
+    end
+    return classFile or "PALADIN"
+end
+
+function GearCompare.GetActiveClassFile(state)
+    if ns.PlayerState and ns.PlayerState.GetPlayerClass then
+        local _, classFile = ns.PlayerState:GetPlayerClass()
+        if classFile then
+            return classFile
+        end
+    end
+    return (state and state.selectedClass) or "PALADIN"
+end
+
+local function ClassListAllows(classes, classFile)
+    if type(classes) ~= "table" then
+        return true
+    end
+    if classes[classFile] then
+        return true
+    end
+    local info = ns.CLASSES and ns.CLASSES[classFile]
+    if info and info.name and classes[info.name] then
+        return true
+    end
+    for key, allowed in pairs(classes) do
+        if allowed == classFile or key == classFile then
+            return true
+        end
+        if type(allowed) == "string" and (allowed == classFile or (info and allowed == info.name)) then
+            return true
+        end
+    end
+    -- Empty restriction table means unrestricted.
+    if next(classes) == nil then
+        return true
+    end
+    return false
+end
+
+function GearCompare.ItemUsableByClass(item, classFile, slotID)
+    classFile = ResolveClassFile(classFile)
+    local meta = type(item) == "table" and item.id and GearCompare.GetItemMeta(item.id) or GearCompare.GetItemMeta(item)
+    if not meta then
+        return false
+    end
+    if meta.classes and not ClassListAllows(meta.classes, classFile) then
+        return false
+    end
+    if meta.atlasClasses and not meta.seenUnrestricted and not ClassListAllows(meta.atlasClasses, classFile) then
+        return false
+    end
+
+    local equipLoc = meta.equipLoc
+    local classID = meta.classID
+    local subclassID = meta.subclassID
+    local subType = meta.subType
+
+    if equipLoc == "INVTYPE_CLOAK" or equipLoc == "INVTYPE_NECK" or equipLoc == "INVTYPE_FINGER" or equipLoc == "INVTYPE_TRINKET" then
+        return true
+    end
+
+    if classID == 4 or meta.itemType == "Armor" then
+        if subclassID == 6 or subType == "Shields" or equipLoc == "INVTYPE_SHIELD" then
+            return CLASS_CAN_SHIELD[classFile] == true
+        end
+        if subclassID == 7 or subclassID == 8 or subclassID == 9
+            or subType == "Librams" or subType == "Idols" or subType == "Totems"
+            or equipLoc == "INVTYPE_RELIC" then
+            local wantID = CLASS_RELIC_SUBCLASS[classFile]
+            local wantName = CLASS_RELIC_NAME[classFile]
+            if not wantID then
+                return false
+            end
+            if subclassID then
+                return subclassID == wantID
+            end
+            if subType then
+                return subType == wantName
+            end
+            return true
+        end
+        if subclassID and subclassID >= 1 and subclassID <= 4 then
+            return subclassID <= (CLASS_MAX_ARMOR[classFile] or 1)
+        end
+        if subType and ARMOR_SUBTYPE_TO_ID[subType] and ARMOR_SUBTYPE_TO_ID[subType] >= 1 then
+            return ARMOR_SUBTYPE_TO_ID[subType] <= (CLASS_MAX_ARMOR[classFile] or 1)
+        end
+        -- Miscellaneous armor (cloaks already handled) is wearable.
+        return true
+    end
+
+    if classID == 2 or meta.itemType == "Weapon" or (equipLoc and string.find(equipLoc, "WEAPON", 1, true))
+        or equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT" or equipLoc == "INVTYPE_THROWN" then
+        local weapons = CLASS_WEAPONS[classFile]
+        if not weapons then
+            return false
+        end
+        if subclassID == WEAPON_SUBCLASS.FISHING or subType == "Fishing Poles" then
+            return false
+        end
+        if subclassID and not weapons[subclassID] then
+            return false
+        end
+        if not subclassID and subType and WEAPON_SUBTYPE_TO_ID[subType] then
+            if not weapons[WEAPON_SUBTYPE_TO_ID[subType]] then
+                return false
+            end
+        end
+        if slotID == 17 or equipLoc == "INVTYPE_WEAPONOFFHAND" then
+            if equipLoc == "INVTYPE_HOLDABLE" then
+                return true
+            end
+            if equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND" then
+                return CLASS_DUAL_WIELD[classFile] == true
+            end
+        end
+        if slotID == 18 then
+            if subclassID == WEAPON_SUBCLASS.WAND or subType == "Wands" then
+                return classFile == "MAGE" or classFile == "PRIEST" or classFile == "WARLOCK"
+            end
+        end
+        return true
+    end
+
+    if equipLoc == "INVTYPE_HOLDABLE" then
+        return true
+    end
+    if equipLoc == "INVTYPE_SHIELD" then
+        return CLASS_CAN_SHIELD[classFile] == true
+    end
+    if equipLoc == "INVTYPE_RELIC" then
+        return CLASS_RELIC_SUBCLASS[classFile] ~= nil
+    end
+    return true
+end
+
+function GearCompare.ItemPassesSearchFilters(item, slotID, classFile)
+    local itemID = type(item) == "table" and item.id or GearCompare.ParseItemID(item) or item
+    local meta = GearCompare.GetItemMeta(itemID)
+    if not meta then
+        return false
+    end
+    if not GearCompare.IsSearchQuality(meta.quality) then
+        return false
+    end
+    if slotID and not GearCompare.ItemFitsSlot(meta.equipLoc, slotID) then
+        return false
+    end
+    if not GearCompare.ItemUsableByClass(meta.id, classFile, slotID) then
+        return false
+    end
+    return true
 end
 
 function GearCompare.GetItemIcon(itemID)
@@ -524,7 +922,8 @@ local function ItemMatchesQuery(itemID, query)
     if tostring(itemID) == q or string.find(tostring(itemID), q, 1, true) then
         return true
     end
-    local name = GearCompare.GetItemName(itemID)
+    local meta = GearCompare.GetItemMeta(itemID)
+    local name = meta and meta.name
     if name and string.find(Lower(name), q, 1, true) then
         return true
     end
@@ -533,6 +932,23 @@ local function ItemMatchesQuery(itemID, query)
         return true
     end
     return false
+end
+
+function GearCompare.SortSearchResults(results)
+    table.sort(results, function(a, b)
+        local aLvl = a.ilvl or GearCompare.GetItemLevel(a.id) or 0
+        local bLvl = b.ilvl or GearCompare.GetItemLevel(b.id) or 0
+        if aLvl ~= bLvl then
+            return aLvl > bLvl
+        end
+        local aName = Lower(a.name or GearCompare.GetItemName(a.id) or "")
+        local bName = Lower(b.name or GearCompare.GetItemName(b.id) or "")
+        if aName ~= bName then
+            return aName < bName
+        end
+        return (a.id or 0) < (b.id or 0)
+    end)
+    return results
 end
 
 local function PushUnique(list, seen, entry)
@@ -566,17 +982,30 @@ function GearCompare:GetBiSItemsForSlot(slotID, classFile, specKey, sourceID, ph
     return out
 end
 
-function GearCompare:FilterOwnedItems(items, slotID, sourceTag)
+function GearCompare:FilterOwnedItems(items, slotID, sourceTag, classFile, searchMode)
     local out = {}
+    classFile = classFile or self.GetActiveClassFile()
     for _, item in ipairs(items or {}) do
         if item.id and self.ItemFitsSlotID(item.link or item.id, slotID) then
-            out[#out + 1] = {
-                id = item.id,
-                link = item.link,
-                source = sourceTag,
-                bag = item.bag,
-                slot = item.slot,
-            }
+            local usable = self.ItemUsableByClass(item.link or item.id, classFile, slotID)
+            local qualityOK = true
+            if searchMode then
+                local meta = self.GetItemMeta(item.id)
+                qualityOK = meta and self.IsSearchQuality(meta.quality)
+            end
+            if usable and qualityOK then
+                local meta = self.GetItemMeta(item.id)
+                out[#out + 1] = {
+                    id = item.id,
+                    link = item.link,
+                    source = sourceTag,
+                    bag = item.bag,
+                    slot = item.slot,
+                    ilvl = meta and meta.ilvl or 0,
+                    name = meta and meta.name,
+                    quality = meta and meta.quality,
+                }
+            end
         end
     end
     return out
@@ -608,47 +1037,72 @@ local function IsAtlasLootPresent()
     return false
 end
 
-local function ConsiderAtlasRow(tbl, seen, out)
+local function ParseAtlasQualityName(tbl)
+    for i = 1, 8 do
+        local v = tbl[i]
+        if type(v) == "string" then
+            local q, name = string.match(v, "^=q(%d+)=(.*)$")
+            if name and name ~= "" then
+                return tonumber(q), name
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function RememberAtlasItem(itemID, hint, seen, out, meta)
+    if not itemID or seen[itemID] then
+        if itemID and hint and meta[itemID] then
+            local existing = meta[itemID]
+            if hint.classFile then
+                existing.atlasClasses = existing.atlasClasses or {}
+                existing.atlasClasses[hint.classFile] = true
+            elseif hint.seenUnrestricted then
+                existing.seenUnrestricted = true
+            end
+        end
+        return
+    end
+    seen[itemID] = true
+    out[#out + 1] = itemID
+    local entry = meta[itemID] or { id = itemID }
+    if hint then
+        if hint.name then entry.name = hint.name end
+        if hint.quality then entry.quality = hint.quality end
+        if hint.classFile then
+            entry.atlasClasses = entry.atlasClasses or {}
+            entry.atlasClasses[hint.classFile] = true
+        elseif hint.seenUnrestricted then
+            entry.seenUnrestricted = true
+        end
+    end
+    meta[itemID] = entry
+end
+
+local function ConsiderAtlasRow(tbl, seen, out, meta, classFile)
     if type(tbl) ~= "table" then
         return
     end
     local a, b = tbl[1], tbl[2]
+    local quality, name = ParseAtlasQualityName(tbl)
+    local hint = {
+        name = name,
+        quality = quality,
+        classFile = classFile,
+        seenUnrestricted = classFile == nil,
+    }
     -- AtlasLoot Classic / Forever: { slotIndex, itemID, ... }
     if type(a) == "number" and type(b) == "number" and a >= 1 and a <= 40 and b > 40 then
-        if not seen[b] then
-            seen[b] = true
-            out[#out + 1] = b
-        end
+        RememberAtlasItem(b, hint, seen, out, meta)
         return
     end
     -- Legacy AtlasLoot_Data: { itemID, "texture", "=q4=Name", ... }
     if type(a) == "number" and a > 40 and (type(b) == "string" or b == nil) then
-        if not seen[a] then
-            seen[a] = true
-            out[#out + 1] = a
-        end
+        RememberAtlasItem(a, hint, seen, out, meta)
     end
 end
 
-local function WalkAtlasTable(tbl, seenItems, out, visited, depth)
-    if type(tbl) ~= "table" or visited[tbl] or depth > 14 then
-        return
-    end
-    visited[tbl] = true
-    ConsiderAtlasRow(tbl, seenItems, out)
-    for k, v in pairs(tbl) do
-        if type(v) == "table" and k ~= "__atlaslootdata" then
-            WalkAtlasTable(v, seenItems, out, visited, depth + 1)
-        end
-    end
-end
-
-function GearCompare:BuildAtlasIndex()
-    self.atlasDetected = IsAtlasLootPresent()
-    local out = {}
-    local seenItems = {}
-    local visited = {}
-
+local function AtlasRoots()
     local roots = {}
     if _G.AtlasLoot then
         roots[#roots + 1] = _G.AtlasLoot.ItemDB
@@ -658,29 +1112,347 @@ function GearCompare:BuildAtlasIndex()
     roots[#roots + 1] = _G.AtlasLootClassic
     roots[#roots + 1] = _G.AtlasLoot_Data
     roots[#roots + 1] = _G.AtlasLootItems
+    return roots
+end
 
-    for _, root in ipairs(roots) do
-        if type(root) == "table" then
-            local ok = pcall(WalkAtlasTable, root, seenItems, out, visited, 0)
-            if not ok then
-                Log("WARN", "AtlasLoot walk failed on a root table")
-            end
+function GearCompare:EnsureAtlasWorker()
+    if self.atlasWorker or not CreateFrame then
+        return self.atlasWorker
+    end
+    local worker = CreateFrame("Frame", "SlotKingGearCompareAtlasWorker")
+    worker:Hide()
+    worker:SetScript("OnUpdate", function(_, elapsed)
+        GearCompare:OnAtlasWorkerUpdate(elapsed)
+    end)
+    self.atlasWorker = worker
+    return worker
+end
+
+function GearCompare:StartAtlasIndexBuild()
+    if self.atlasIndex ~= nil and not self.atlasIndexBuilding then
+        return self.atlasIndex
+    end
+    if self.atlasIndexBuilding then
+        return nil
+    end
+    self.atlasDetected = IsAtlasLootPresent()
+    self.atlasIndexBuilding = true
+    self.atlasIndex = nil
+    local stack = {}
+    local roots = AtlasRoots()
+    for i = #roots, 1, -1 do
+        if type(roots[i]) == "table" then
+            stack[#stack + 1] = { tbl = roots[i], depth = 0, classFile = nil }
         end
     end
+    self.atlasBuild = {
+        stack = stack,
+        visited = {},
+        seen = {},
+        out = {},
+        meta = {},
+        tablesVisited = 0,
+    }
+    self:EnsureAtlasWorker()
+    if self.atlasWorker then
+        self.atlasWorker:Show()
+    end
+    return nil
+end
 
-    self.atlasIndex = out
-    Log("INFO", "AtlasLoot index: detected=%s items=%d", tostring(self.atlasDetected), #out)
-    return out
+function GearCompare:StepAtlasIndex(budget)
+    local build = self.atlasBuild
+    if not self.atlasIndexBuilding or not build then
+        return true
+    end
+    budget = budget or self.ATLAS_FRAME_BUDGET
+    local processed = 0
+    local start = debugprofilestop and debugprofilestop() or nil
+    while processed < budget and #build.stack > 0 do
+        local node = build.stack[#build.stack]
+        build.stack[#build.stack] = nil
+        local tbl = node.tbl
+        if type(tbl) == "table" and not build.visited[tbl] and (node.depth or 0) <= 14 then
+            build.visited[tbl] = true
+            ConsiderAtlasRow(tbl, build.seen, build.out, build.meta, node.classFile)
+            for k, v in pairs(tbl) do
+                if type(v) == "table" and k ~= "__atlaslootdata" then
+                    local childClass = node.classFile
+                    if type(k) == "string" and CLASS_KEY_ALIASES[k] then
+                        childClass = CLASS_KEY_ALIASES[k]
+                    end
+                    build.stack[#build.stack + 1] = {
+                        tbl = v,
+                        depth = (node.depth or 0) + 1,
+                        classFile = childClass,
+                    }
+                end
+            end
+        end
+        processed = processed + 1
+        build.tablesVisited = build.tablesVisited + 1
+        if start and debugprofilestop and (debugprofilestop() - start) >= self.ATLAS_FRAME_MS then
+            break
+        end
+    end
+    if #build.stack == 0 then
+        self.atlasIndex = build.out
+        self.atlasMeta = build.meta
+        for itemID, hint in pairs(build.meta) do
+            self.GetItemMeta(itemID, hint)
+            local cached = self.itemMetaCache[itemID]
+            if cached then
+                cached.atlasClasses = hint.atlasClasses
+                cached.seenUnrestricted = hint.seenUnrestricted
+                if hint.name and not cached.name then
+                    cached.name = hint.name
+                    cached.atlasName = hint.name
+                end
+                if hint.quality and not cached.quality then
+                    cached.quality = hint.quality
+                end
+            end
+        end
+        self.atlasIndexBuilding = false
+        self.atlasBuild = nil
+        Log("INFO", "AtlasLoot index: detected=%s items=%d", tostring(self.atlasDetected), #self.atlasIndex)
+        return true
+    end
+    return false
+end
+
+function GearCompare:BuildAtlasIndex()
+    self:StartAtlasIndexBuild()
+    self:FlushAtlasWork()
+    return self.atlasIndex or {}
 end
 
 function GearCompare:IsAtlasLootDetected()
-    if self.atlasIndex == nil then
-        self:BuildAtlasIndex()
+    if self.atlasIndex == nil and not self.atlasIndexBuilding then
+        self.atlasDetected = IsAtlasLootPresent()
+        if self.atlasDetected then
+            self:StartAtlasIndexBuild()
+        end
     end
     return self.atlasDetected
 end
 
-function GearCompare:SearchAtlasLoot(query, slotID, limit)
+local function MakeSearchEntry(itemID, source, extra)
+    local meta = GearCompare.GetItemMeta(itemID)
+    local entry = {
+        id = itemID,
+        source = source,
+        ilvl = meta and meta.ilvl or 0,
+        name = meta and meta.name,
+        quality = meta and meta.quality,
+    }
+    if extra then
+        for k, v in pairs(extra) do
+            entry[k] = v
+        end
+    end
+    return entry
+end
+
+function GearCompare:CollectLocalSearchResults(query, slotID, classFile, state)
+    query = Trim(query or "")
+    slotID = slotID or self.selectedSlotID or 1
+    classFile = classFile or self.GetActiveClassFile(state)
+    state = state or (ns.MainFrame and ns.MainFrame.state) or {}
+    self:ScanBags()
+
+    local results = {}
+    local seen = {}
+
+    local function consider(itemID, source, extra)
+        if not itemID or seen[itemID] then
+            return
+        end
+        if not ItemMatchesQuery(itemID, query) then
+            return
+        end
+        if not self.ItemPassesSearchFilters(itemID, slotID, classFile) then
+            return
+        end
+        seen[itemID] = true
+        results[#results + 1] = MakeSearchEntry(itemID, source, extra)
+    end
+
+    local equippedID = GetInventoryItemID and GetInventoryItemID("player", slotID)
+    local equippedLink = GetInventoryItemLink and GetInventoryItemLink("player", slotID)
+    consider(equippedID, "EQUIPPED", { link = equippedLink })
+
+    for _, entry in ipairs(self:GetBiSItemsForSlot(slotID, state.selectedClass, state.selectedSpec, state.selectedSource, state.selectedPhase)) do
+        consider(entry.id, "BIS", { rank = entry.rank, faction = entry.faction })
+    end
+    for _, entry in ipairs(self:FilterOwnedItems(self.bagItems, slotID, "BAGS", classFile, true)) do
+        consider(entry.id, "BAGS", { link = entry.link, bag = entry.bag, slot = entry.slot })
+    end
+    if self:HasBankScan() then
+        for _, entry in ipairs(self:FilterOwnedItems(self:GetBankItems(), slotID, "BANK", classFile, true)) do
+            consider(entry.id, "BANK", { link = entry.link, bag = entry.bag, slot = entry.slot })
+        end
+    end
+    return results, seen
+end
+
+function GearCompare:StartAtlasSearch(query, slotID, classFile)
+    query = Trim(query or "")
+    self.atlasSearch = {
+        query = query,
+        slotID = slotID or self.selectedSlotID or 1,
+        classFile = classFile or self.GetActiveClassFile(),
+        index = 1,
+        matched = {},
+        seen = {},
+        scanned = 0,
+    }
+    self.searchPending = true
+    self:EnsureAtlasWorker()
+    if self.atlasWorker then
+        self.atlasWorker:Show()
+    end
+end
+
+function GearCompare:StepAtlasSearch(budget)
+    local search = self.atlasSearch
+    if not search then
+        return true
+    end
+    if self.atlasIndexBuilding then
+        return false
+    end
+    if self.atlasIndex == nil then
+        self:StartAtlasIndexBuild()
+        return false
+    end
+    if not self.atlasDetected then
+        self.atlasSearch = nil
+        return true
+    end
+    budget = budget or self.ATLAS_FRAME_BUDGET
+    local processed = 0
+    local start = debugprofilestop and debugprofilestop() or nil
+    local index = self.atlasIndex
+    while processed < budget and search.index <= #index do
+        local itemID = index[search.index]
+        search.index = search.index + 1
+        processed = processed + 1
+        search.scanned = search.scanned + 1
+        if itemID and not search.seen[itemID] and ItemMatchesQuery(itemID, search.query) then
+            if self.ItemPassesSearchFilters(itemID, search.slotID, search.classFile) then
+                search.seen[itemID] = true
+                search.matched[#search.matched + 1] = MakeSearchEntry(itemID, "ATLASLOOT")
+            end
+        end
+        if start and debugprofilestop and (debugprofilestop() - start) >= self.ATLAS_FRAME_MS then
+            break
+        end
+    end
+    if search.index > #index then
+        self.atlasSearch = nil
+        return true, search.matched
+    end
+    return false
+end
+
+function GearCompare:OnAtlasWorkerUpdate()
+    local budget = self.ATLAS_FRAME_BUDGET
+    if self.atlasIndexBuilding then
+        self:StepAtlasIndex(budget)
+    end
+    local searchDone, atlasMatched = false, nil
+    if self.atlasSearch and not self.atlasIndexBuilding then
+        searchDone, atlasMatched = self:StepAtlasSearch(budget)
+    end
+    if searchDone and self.searchPending then
+        self:FinishGearSearch(atlasMatched)
+    end
+    if not self.atlasIndexBuilding and not self.atlasSearch and self.atlasWorker then
+        self.atlasWorker:Hide()
+    end
+    if self.onSearchUpdated then
+        self.onSearchUpdated(self.searchPending)
+    end
+end
+
+function GearCompare:FlushAtlasWork()
+    local guard = 0
+    while (self.atlasIndexBuilding or self.atlasSearch) and guard < 100000 do
+        if self.atlasIndexBuilding then
+            self:StepAtlasIndex(self.ATLAS_FRAME_BUDGET)
+        end
+        if self.atlasSearch and not self.atlasIndexBuilding then
+            local done, matched = self:StepAtlasSearch(self.ATLAS_FRAME_BUDGET)
+            if done and self.searchPending then
+                self:FinishGearSearch(matched)
+            end
+        end
+        guard = guard + 1
+    end
+    if self.atlasWorker then
+        self.atlasWorker:Hide()
+    end
+end
+
+function GearCompare:FinishGearSearch(atlasMatched)
+    local results = self.searchLocalResults or {}
+    local seen = {}
+    for _, entry in ipairs(results) do
+        seen[entry.id] = true
+    end
+    for _, entry in ipairs(atlasMatched or {}) do
+        if not seen[entry.id] then
+            seen[entry.id] = true
+            results[#results + 1] = entry
+        end
+    end
+    self.SortSearchResults(results)
+    self.searchResults = results
+    self.searchLocalResults = nil
+    self.searchPending = false
+    self.atlasSearch = nil
+end
+
+function GearCompare:ClearGearSearch()
+    self.submittedQuery = ""
+    self.searchResults = {}
+    self.searchPending = false
+    self.searchLocalResults = nil
+    self.atlasSearch = nil
+end
+
+function GearCompare:BeginGearSearch(query, slotID, classFile, state)
+    query = Trim(query or "")
+    self.submittedQuery = query
+    if query == "" then
+        self:ClearGearSearch()
+        return {}, false
+    end
+    classFile = classFile or self.GetActiveClassFile(state)
+    slotID = slotID or self.selectedSlotID or 1
+    local localResults = self:CollectLocalSearchResults(query, slotID, classFile, state)
+    self.searchLocalResults = localResults
+    self.searchResults = localResults
+    self.SortSearchResults(self.searchResults)
+
+    local atlasReady = self:IsAtlasLootDetected()
+    if atlasReady and #query >= self.SEARCH_MIN_CHARS then
+        self.searchPending = true
+        if self.atlasIndex == nil then
+            self:StartAtlasIndexBuild()
+        end
+        self:StartAtlasSearch(query, slotID, classFile)
+        -- Local matches are ready immediately; AtlasLoot continues in chunks.
+        return self.searchResults, true
+    end
+
+    self.searchPending = false
+    self.searchLocalResults = nil
+    return self.searchResults, false
+end
+
+function GearCompare:SearchAtlasLoot(query, slotID, limit, classFile)
     query = Trim(query or "")
     if query == "" then
         return {}
@@ -691,30 +1463,27 @@ function GearCompare:SearchAtlasLoot(query, slotID, limit)
     if not self.atlasDetected then
         return {}
     end
-    limit = limit or 40
+    classFile = classFile or self.GetActiveClassFile()
+    slotID = slotID or self.selectedSlotID or 1
+    self:StartAtlasSearch(query, slotID, classFile)
+    self.searchPending = false
     local matched = {}
-    local unmatchedSlot = {}
-    for _, itemID in ipairs(self.atlasIndex) do
-        if ItemMatchesQuery(itemID, query) then
-            local entry = { id = itemID, source = "ATLASLOOT" }
-            if not slotID or self.ItemFitsSlotID(itemID, slotID) then
-                matched[#matched + 1] = entry
-            else
-                unmatchedSlot[#unmatchedSlot + 1] = entry
-            end
-            if #matched >= limit then
-                break
-            end
+    local guard = 0
+    while self.atlasSearch and guard < 100000 do
+        local done, chunkMatched = self:StepAtlasSearch(self.ATLAS_FRAME_BUDGET)
+        if done then
+            matched = chunkMatched or matched
+            break
         end
+        guard = guard + 1
     end
-    -- Prefer slot-matched items; fill remaining slots with other name hits.
-    if #matched < limit then
-        for _, entry in ipairs(unmatchedSlot) do
-            matched[#matched + 1] = entry
-            if #matched >= limit then
-                break
-            end
+    self.SortSearchResults(matched)
+    if limit and #matched > limit then
+        local trimmed = {}
+        for i = 1, limit do
+            trimmed[i] = matched[i]
         end
+        return trimmed
     end
     return matched
 end
@@ -723,14 +1492,40 @@ function GearCompare:GetPickerGroups(slotID, query, state)
     slotID = slotID or self.selectedSlotID or 1
     query = Trim(query or "")
     state = state or (ns.MainFrame and ns.MainFrame.state) or {}
+    local classFile = self.GetActiveClassFile(state)
     self:ScanBags()
+
+    -- Submitted searches use the dedicated sorted result list, not live typing.
+    if query ~= "" and self.submittedQuery == query then
+        local atlasStatus = nil
+        if not self.atlasDetected and not IsAtlasLootPresent() then
+            atlasStatus = "AtlasLoot not detected"
+        elseif self.searchPending then
+            atlasStatus = "Searching..."
+        end
+        return {
+            {
+                key = "SEARCH",
+                label = "Search Results",
+                items = self.searchResults or {},
+                hint = (#(self.searchResults or {}) == 0 and not self.searchPending) and "No matching blue or purple items" or nil,
+            },
+        }, {
+            bankHint = (not self:HasBankScan()) and "Open your bank once to scan bank items" or nil,
+            atlasStatus = atlasStatus,
+            bankScanned = self:HasBankScan(),
+            atlasDetected = self.atlasDetected or IsAtlasLootPresent(),
+            searching = self.searchPending,
+            searchCount = #(self.searchResults or {}),
+        }
+    end
 
     local groups = {}
     local seen = {}
 
     local equippedID = GetInventoryItemID and GetInventoryItemID("player", slotID)
     local equippedLink = GetInventoryItemLink and GetInventoryItemLink("player", slotID)
-    if equippedID and ItemMatchesQuery(equippedID, query) then
+    if equippedID then
         groups[#groups + 1] = {
             key = "EQUIPPED",
             label = "Equipped",
@@ -743,19 +1538,15 @@ function GearCompare:GetPickerGroups(slotID, query, state)
 
     local bisItems = {}
     for _, entry in ipairs(self:GetBiSItemsForSlot(slotID, state.selectedClass, state.selectedSpec, state.selectedSource, state.selectedPhase)) do
-        if ItemMatchesQuery(entry.id, query) then
-            PushUnique(bisItems, seen, entry)
-        end
+        PushUnique(bisItems, seen, entry)
     end
     if #bisItems > 0 then
         groups[#groups + 1] = { key = "BIS", label = "BiS List Items", items = bisItems }
     end
 
     local bagItems = {}
-    for _, entry in ipairs(self:FilterOwnedItems(self.bagItems, slotID, "BAGS")) do
-        if ItemMatchesQuery(entry.id, query) then
-            PushUnique(bagItems, seen, entry)
-        end
+    for _, entry in ipairs(self:FilterOwnedItems(self.bagItems, slotID, "BAGS", classFile, false)) do
+        PushUnique(bagItems, seen, entry)
     end
     if #bagItems > 0 then
         groups[#groups + 1] = { key = "BAGS", label = "Bags", items = bagItems }
@@ -767,32 +1558,25 @@ function GearCompare:GetPickerGroups(slotID, query, state)
         groups[#groups + 1] = { key = "BANK", label = "Bank", items = {}, hint = bankHint }
     else
         local bankItems = {}
-        for _, entry in ipairs(self:FilterOwnedItems(self:GetBankItems(), slotID, "BANK")) do
-            if ItemMatchesQuery(entry.id, query) then
-                PushUnique(bankItems, seen, entry)
-            end
+        for _, entry in ipairs(self:FilterOwnedItems(self:GetBankItems(), slotID, "BANK", classFile, false)) do
+            PushUnique(bankItems, seen, entry)
         end
         groups[#groups + 1] = { key = "BANK", label = "Bank", items = bankItems }
     end
 
     local atlasStatus = nil
-    if not self:IsAtlasLootDetected() then
+    if not IsAtlasLootPresent() then
         atlasStatus = "AtlasLoot not detected"
-    end
-    if query ~= "" then
-        local atlasItems = self:SearchAtlasLoot(query, slotID, 40)
-        if #atlasItems > 0 then
-            groups[#groups + 1] = { key = "ATLASLOOT", label = "AtlasLoot", items = atlasItems }
-        elseif self.atlasDetected then
-            groups[#groups + 1] = { key = "ATLASLOOT", label = "AtlasLoot", items = {}, hint = "No AtlasLoot matches for this search" }
-        end
+        self.atlasDetected = false
     end
 
     return groups, {
         bankHint = bankHint,
         atlasStatus = atlasStatus,
         bankScanned = self:HasBankScan(),
-        atlasDetected = self.atlasDetected,
+        atlasDetected = self.atlasDetected or IsAtlasLootPresent(),
+        searching = false,
+        searchCount = 0,
     }
 end
 
