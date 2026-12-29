@@ -1779,6 +1779,10 @@ function GearCompare.ParseTooltipLines(lines)
     end
     for _, line in ipairs(lines) do
         local text = StripColors(line)
+        -- Set bonus lines are applied once per set in SumLoadout, not per item tooltip.
+        if string.find(text, "Set:", 1, true) or string.match(text, "^%(%d+%)%s*Set:") then
+            -- skip
+        else
         local socket = string.match(text, "^Socket Bonus:%s*(.+)$")
         if socket then
             text = socket
@@ -1798,6 +1802,7 @@ function GearCompare.ParseTooltipLines(lines)
                     AddStat(stats, cKey, cValue)
                 end
             end
+        end
         end
     end
     return stats
@@ -1873,6 +1878,7 @@ end
 function GearCompare.ScanTooltipStats(item)
     local tip = EnsureScanTooltip()
     if not tip then
+        GearCompare._lastTooltipLines = {}
         return {}
     end
     pcall(function()
@@ -1907,7 +1913,72 @@ function GearCompare.ScanTooltipStats(item)
     if tip.Hide then
         pcall(tip.Hide, tip)
     end
+    GearCompare._lastTooltipLines = lines
     return GearCompare.ParseTooltipLines(lines)
+end
+
+function GearCompare.ScanTooltipLines(item)
+    GearCompare.ScanTooltipStats(item)
+    return GearCompare._lastTooltipLines or {}
+end
+
+function GearCompare.ParseSetFromLines(lines)
+    local setName, bonuses = nil, {}
+    if type(lines) ~= "table" then
+        return nil, bonuses
+    end
+    for _, line in ipairs(lines) do
+        local text = StripColors(line)
+        local name = string.match(text, "^(.-) %(%d+/%d+%)$")
+        if name and name ~= "" and not string.find(name, "Set", 1, true) then
+            setName = name
+        end
+        local threshold, bonus = string.match(text, "^%((%d+)%) Set:%s*(.+)$")
+        if threshold and bonus then
+            bonuses[#bonuses + 1] = { threshold = tonumber(threshold), text = bonus }
+        end
+    end
+    return setName, bonuses
+end
+
+function GearCompare.SetBonusStatsForLoadout(loadout)
+    local sets = {}
+    for _, slotID in ipairs(COMPARE_SLOT_IDS) do
+        local entry = loadout and loadout[slotID]
+        if entry and entry.itemID then
+            local lines = GearCompare.ScanTooltipLines(entry.itemLink or entry.itemID)
+            local setName, bonuses = GearCompare.ParseSetFromLines(lines)
+            if setName then
+                local info = sets[setName] or { count = 0, bonuses = bonuses }
+                info.count = info.count + 1
+                if #bonuses > #(info.bonuses or {}) then
+                    info.bonuses = bonuses
+                end
+                sets[setName] = info
+            end
+        end
+    end
+    local totals = {}
+    for _, info in pairs(sets) do
+        for _, bonus in ipairs(info.bonuses or {}) do
+            if bonus.threshold and info.count >= bonus.threshold then
+                local parsed = GearCompare.ParseTooltipLines({ bonus.text })
+                -- ParseTooltipLines skips Set: lines; bonus.text is the payload only.
+                if not next(parsed) then
+                    local key, value = GearCompare.ParseTooltipLine(bonus.text)
+                    if key and value then
+                        parsed = { [key] = value }
+                    else
+                        parsed = ParseCombinedStatLine(bonus.text) or {}
+                    end
+                end
+                for key, value in pairs(parsed) do
+                    AddStat(totals, key, value)
+                end
+            end
+        end
+    end
+    return totals
 end
 
 local function CollectGetItemStats(item)
@@ -1938,7 +2009,8 @@ local function CollectGetItemStats(item)
         if mapped and type(value) == "number" then
             if mapped == "EXPERTISE" then
                 -- Forever stores Expertise as rating (10 rating = 1%). Tooltips show percent.
-                if value >= 5 then
+                -- Ratings of 3+ are whole numbers; percents on items are usually <= 2.0.
+                if value >= 3 and math.floor(value) == value then
                     value = value / 10
                 end
             end
@@ -2121,6 +2193,10 @@ local function SumLoadout(loadout, opts)
                 AddStat(totals, key, value)
             end
         end
+    end
+    local setStats = GearCompare.SetBonusStatsForLoadout(loadout)
+    for key, value in pairs(setStats) do
+        AddStat(totals, key, value)
     end
     return totals, pending
 end

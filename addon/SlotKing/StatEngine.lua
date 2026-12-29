@@ -531,6 +531,7 @@ function StatEngine.CollectActiveBuffEffects()
         mp5 = 0,
         crit = 0,
         spellCrit = 0,
+        catAP = false,
         names = {},
     }
     local usedGroup = {}
@@ -568,6 +569,7 @@ function StatEngine.CollectActiveBuffEffects()
             if entry.mp5 then effects.mp5 = effects.mp5 + entry.mp5 end
             if entry.crit then effects.crit = effects.crit + entry.crit end
             if entry.spellCrit then effects.spellCrit = effects.spellCrit + entry.spellCrit end
+            if entry.catAP then effects.catAP = true end
         end
         -- Tooltip values win for rank-accurate flats when present.
         if next(tip.flat) then
@@ -582,16 +584,16 @@ function StatEngine.CollectActiveBuffEffects()
         if next(tip.pct) and not (entry and entry.pct) then
             MulPct(effects.pct, tip.pct)
         end
-        if tip.armor and tip.armor ~= 0 then
+        if tip.armor and tip.armor ~= 0 and not (entry and entry.armor) then
             effects.armor = effects.armor + tip.armor
         end
-        if tip.mp5 and tip.mp5 ~= 0 then
+        if tip.mp5 and tip.mp5 ~= 0 and not (entry and entry.mp5) then
             effects.mp5 = effects.mp5 + tip.mp5
         end
-        if tip.crit and tip.crit ~= 0 then
+        if tip.crit and tip.crit ~= 0 and not (entry and entry.crit) then
             effects.crit = effects.crit + tip.crit
         end
-        if tip.spellCrit and tip.spellCrit ~= 0 then
+        if tip.spellCrit and tip.spellCrit ~= 0 and not (entry and entry.spellCrit) then
             effects.spellCrit = effects.spellCrit + tip.spellCrit
         end
     end
@@ -693,6 +695,10 @@ function StatEngine.StripActiveBuffs(stats, talentState)
         stats.ATTACK_POWER = stats.ATTACK_POWER / apPct
         stats.ATTACK_POWER = stats.ATTACK_POWER + dStr * apPerStr + dAgi * apPerAgi + dInt * (convert.INT_TO_AP or 0)
         stats.ATTACK_POWER = stats.ATTACK_POWER - (effects.flat.ATTACK_POWER or 0)
+        if effects.catAP then
+            -- Cat Form adds 1 AP per Agility; strip that using the live (pre-strip) agility.
+            stats.ATTACK_POWER = stats.ATTACK_POWER - (livePrimary.AGILITY or 0)
+        end
         if stats.ATTACK_POWER < 0 then stats.ATTACK_POWER = 0 end
     end
     local rapPerAgi = (forever.RAP_PER_AGI and forever.RAP_PER_AGI[classFile]) or 0

@@ -45,7 +45,8 @@ function Frame:ClearLines()
 end
 local function FillTooltipLines(tip, key)
     tip._lines = {}
-    local src = MOCK_TOOLTIPS and (MOCK_TOOLTIPS[key] or MOCK_TOOLTIPS[tonumber(key)] or (type(key) == "string" and MOCK_TOOLTIPS[tonumber(string.match(key, "item:(%-?%d+)") or "")]))
+    local itemID = tonumber(key) or (type(key) == "string" and tonumber(string.match(key, "item:(%-?%d+)")))
+    local src = MOCK_TOOLTIPS and (MOCK_TOOLTIPS[key] or MOCK_TOOLTIPS[itemID] or (itemID and MOCK_TOOLTIPS[tostring(itemID)]))
     if type(src) == "table" then
         for i, text in ipairs(src) do
             tip._lines[i] = text
@@ -1198,12 +1199,226 @@ ns.GearCompareUI:RefreshStats()
 ns.MainFrame:SetTab("BIS")
 SlotKingMainFrame:Hide()
 
+MOCK_SECRET = {}
+GC.SetApplyBisEnchants(false)
+GC.SetIncludeActiveBuffs(true)
+ns.MainFrame.state.selectedClass = "PALADIN"
+ns.MainFrame.state.selectedSpec = "Holy"
+
+-- Regression: Holy Paladin Int swap with Divine Intellect + Champion of the Light, Kings on/off
+-- Hand math:
+--   raw helm delta = 24 - 10 = +14 Int
+--   Divine Intellect 5/5 = 1.10, Kings = 1.10, combined = 1.21
+--   Kings ON:  Int delta = 14 * 1.21 = 16.94; SP delta = 16.94 * 0.60 = 10.164
+--   Kings OFF: live Int 150/1.10 = 136.3636; Int delta = 14 * 1.10 = 15.4
+UnitClass = function() return "Paladin", "PALADIN", 2 end
+MOCK_TALENT_RANKS[105332] = 5
+MOCK_TALENT_RANKS[110882] = 5
+function UnitStat(_, idx)
+    local vals = { [1] = 80, [2] = 50, [3] = 200, [4] = 150, [5] = 90 }
+    return vals[idx], vals[idx]
+end
+function UnitHealthMax() return 3500 end
+function UnitPowerMax() return 4000 end
+function UnitArmor() return 2000, 2500 end
+function UnitAttackPower() return 160, 0, 0 end
+function GetSpellBonusDamage() return 120 end
+function GetSpellBonusHealing() return 80 end
+function GetSpellCritChance() return 4.2 end
+function GetExpertise() return 1.2, 1.0, 0.8 end
+function UnitAttackSpeed() return 2.6, nil end
+MOCK_AURA_LIST = { { id = 20217, name = "Blessing of Kings" } }
+GC.SetIncludeActiveBuffs(true)
+equipped[1] = 226981
+MOCK_ITEM_STATS[226981] = { ITEM_MOD_INTELLECT_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8, RESISTANCE0_NAME = 100 }
+MOCK_ITEM_STATS[252605] = { ITEM_MOD_INTELLECT_SHORT = 24, ITEM_MOD_STAMINA_SHORT = 8, RESISTANCE0_NAME = 120 }
+GC.initialized = false
+GC:ResetToEquipped()
+GC:SetSlotItem(1, 252605, "item:252605:0:0:0:0:0:0:0", "BIS")
+cmp = GC:GetStatComparison()
+expect(cmp.mode == "live", "Holy Paladin comparison uses live baseline")
+local holyInt
+for _, line in ipairs(cmp.lines) do if line.key == "INTELLECT" then holyInt = line end end
+expect(holyInt and math.abs(holyInt.delta - 16.94) < 0.02, "Holy Paladin Kings-on Int delta is 14*1.21=16.94 (got " .. tostring(holyInt and holyInt.delta) .. ")")
+expect(math.abs((cmp.compare.INTELLECT or 0) - (150 + 16.94)) < 0.02, "Holy Paladin Kings-on compare Int is 166.94")
+expect(math.abs((cmp.compare.SPELL_POWER or 0) - (120 + 16.94 * 0.60)) < 0.05, "Holy Paladin Kings-on SP includes Champion 60% of scaled Int")
+expect(math.abs((cmp.compare.MANA or 0) - (4000 + 16.94 * 15)) < 0.2, "Holy Paladin Kings-on Mana uses scaled Int * 15")
+expect(math.abs((cmp.compare.SPELL_CRIT or 0) - (4.2 + 16.94 * 0.0167)) < 0.02, "Holy Paladin Kings-on Spell Crit uses scaled Int")
+
+GC.SetIncludeActiveBuffs(false)
+cmp = GC:GetStatComparison()
+holyInt = nil
+for _, line in ipairs(cmp.lines) do if line.key == "INTELLECT" then holyInt = line end end
+expect(math.abs((cmp.equipped.INTELLECT or 0) - (150 / 1.10)) < 0.05, "Holy Paladin Kings-off equipped Int is 150/1.10")
+expect(holyInt and math.abs(holyInt.delta - 15.4) < 0.02, "Holy Paladin Kings-off Int delta is 14*1.10=15.4 (got " .. tostring(holyInt and holyInt.delta) .. ")")
+expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.10) < 0.001, "Kings-off multiplier keeps Divine Intellect only")
+
+-- Kings + Arcane Intellect strip order: live = (raw+AI)*talent*Kings
+-- raw 100, AI 31, talent 1.10, Kings 1.10 => live 158.51; unbuffed = 110
+function UnitStat(_, idx)
+    local vals = { [1] = 80, [2] = 50, [3] = 200, [4] = 158.51, [5] = 90 }
+    return vals[idx], vals[idx]
+end
+MOCK_AURA_LIST = {
+    { id = 20217, name = "Blessing of Kings" },
+    { id = 10157, name = "Arcane Intellect" },
+}
+GC.SetIncludeActiveBuffs(false)
+ns.StatEngine.Refresh({ includeActiveBuffs = false })
+expect(math.abs((ns.StatEngine.liveBaseline.INTELLECT or 0) - 110) < 0.05, "strip divides Kings before removing talent-scaled AI (got " .. tostring(ns.StatEngine.liveBaseline.INTELLECT) .. ")")
+
+-- Rogue weapon swap: Expertise + Weapon Expertise stay separate from Weapon Skill
+UnitClass = function() return "Rogue", "ROGUE", 4 end
+MOCK_TALENT_RANKS = {}
+MOCK_AURA_LIST = nil
+GC.SetIncludeActiveBuffs(true)
+function UnitStat(_, idx)
+    local vals = { [1] = 70, [2] = 180, [3] = 140, [4] = 40, [5] = 50 }
+    return vals[idx], vals[idx]
+end
+function GetExpertise() return 3.2, 3.2, 0 end -- includes Weapon Expertise 2%
+function UnitAttackSpeed() return 1.8, 1.5 end
+MOCK_ITEM_DB[80001] = { name = "Rogue MH A", quality = 4, ilvl = 65, equipLoc = "INVTYPE_WEAPON", itemType = "Weapon", subType = "Daggers", classID = 2, subclassID = 15 }
+MOCK_ITEM_DB[80002] = { name = "Rogue MH B", quality = 4, ilvl = 70, equipLoc = "INVTYPE_WEAPON", itemType = "Weapon", subType = "Daggers", classID = 2, subclassID = 15 }
+MOCK_ITEM_STATS[80001] = { ITEM_MOD_EXPERTISE_RATING = 5 }
+MOCK_ITEM_STATS[80002] = { ITEM_MOD_EXPERTISE_RATING = 12 }
+MOCK_TOOLTIPS[80001] = {
+    "Rogue MH A",
+    "Equip: Reduces chance to be Dodged or Parried by 0.5%.",
+    "+5 Dagger Skill",
+}
+MOCK_TOOLTIPS[80002] = {
+    "Rogue MH B",
+    "Equip: Reduces chance to be Dodged or Parried by 1.2%.",
+    "+3 Dagger Skill",
+}
+equipped[16] = 80001
+equipped[17] = nil
+GC.initialized = false
+GC:ResetToEquipped()
+GC:SetSlotItem(16, 80002, "item:80002:0:0:0:0:0:0:0", "BIS")
+cmp = GC:GetStatComparison()
+expect(math.abs((cmp.equipped.EXPERTISE or 0) - 3.2) < 0.01, "Rogue equipped Expertise keeps Weapon Expertise in the live 3.2%")
+expect(math.abs((cmp.compare.EXPERTISE or 0) - 3.9) < 0.05, "Rogue MH Expertise swap 0.5->1.2 raises sheet Expertise by 0.7 to 3.9 (got " .. tostring(cmp.compare.EXPERTISE) .. ")")
+local skillLine, expLine2
+for _, line in ipairs(cmp.lines) do
+    if line.key == "WEAPON_SKILL" then skillLine = line end
+    if line.key == "EXPERTISE" then expLine2 = line end
+end
+expect(skillLine and skillLine.delta == -2, "weapon swap changes Weapon Skill separately (-2)")
+expect(expLine2 and math.abs(expLine2.delta - 0.7) < 0.02, "Expertise delta is item percent only, talent stays in baseline")
+
+-- Warrior 2H -> 1H + shield
+UnitClass = function() return "Warrior", "WARRIOR", 1 end
+function UnitStat(_, idx)
+    local vals = { [1] = 200, [2] = 80, [3] = 220, [4] = 30, [5] = 40 }
+    return vals[idx], vals[idx]
+end
+function UnitHealthMax() return 3500 end
+function UnitAttackPower() return 400, 0, 0 end
+function UnitArmor() return 4000, 4500 end
+function GetExpertise() return 0, 0, 0 end
+MOCK_ITEM_DB[81001] = { name = "Warrior 2H", quality = 4, ilvl = 70, equipLoc = "INVTYPE_2HWEAPON", itemType = "Weapon", subType = "Two-Handed Swords", classID = 2, subclassID = 8 }
+MOCK_ITEM_DB[81002] = { name = "Warrior 1H", quality = 4, ilvl = 68, equipLoc = "INVTYPE_WEAPON", itemType = "Weapon", subType = "One-Handed Swords", classID = 2, subclassID = 7 }
+MOCK_ITEM_DB[81003] = { name = "Warrior Shield", quality = 4, ilvl = 68, equipLoc = "INVTYPE_SHIELD", itemType = "Armor", subType = "Shields", classID = 4, subclassID = 6 }
+MOCK_ITEM_STATS[81001] = { ITEM_MOD_STRENGTH_SHORT = 40, ITEM_MOD_STAMINA_SHORT = 30 }
+MOCK_ITEM_STATS[81002] = { ITEM_MOD_STRENGTH_SHORT = 20, ITEM_MOD_STAMINA_SHORT = 15 }
+MOCK_ITEM_STATS[81003] = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 12, RESISTANCE0_NAME = 1800, ITEM_MOD_BLOCK_VALUE_SHORT = 42 }
+equipped[16] = 81001
+equipped[17] = nil
+GC.initialized = false
+GC:ResetToEquipped()
+expect(GC:GetSlotItem(17) == nil, "equipped 2H leaves off hand empty")
+GC:SetSlotItem(16, 81002, "item:81002:0:0:0:0:0:0:0", "BIS")
+GC:SetSlotItem(17, 81003, "item:81003:0:0:0:0:0:0:0", "BIS")
+expect(GC:GetSlotItem(16).itemID == 81002 and GC:GetSlotItem(17).itemID == 81003, "1H + shield occupy both weapon slots")
+cmp = GC:GetStatComparison()
+expect(math.abs((cmp.compare.STRENGTH or 0) - 190) < 0.05, "2H to 1H+shield Str is live 200-10=190 (got " .. tostring(cmp.compare.STRENGTH) .. ")")
+expect(math.abs((cmp.compare.HEALTH or 0) - (3500 - 45)) < 0.2, "2H to 1H+shield Health unwinds Stamina * 15")
+expect(math.abs((cmp.compare.ARMOR or 0) - (4500 + 1800)) < 0.2, "shield armor is added on 1H+shield swap")
+expect(math.abs((cmp.compare.ATTACK_POWER or 0) - 380) < 0.2, "Warrior AP follows Str delta * 2")
+
+-- Ring pairing: swapping ring 1 must not change ring 2 stats
+MOCK_ITEM_DB[82001] = { name = "Ring A", quality = 4, ilvl = 60, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_DB[82002] = { name = "Ring B", quality = 4, ilvl = 60, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_DB[82003] = { name = "Ring C", quality = 4, ilvl = 66, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_STATS[82001] = { ITEM_MOD_STRENGTH_SHORT = 10 }
+MOCK_ITEM_STATS[82002] = { ITEM_MOD_STRENGTH_SHORT = 7 }
+MOCK_ITEM_STATS[82003] = { ITEM_MOD_STRENGTH_SHORT = 16 }
+equipped[11] = 82001
+equipped[12] = 82002
+GC.initialized = false
+GC:ResetToEquipped()
+GC:SetSlotItem(11, 82003, "item:82003:0:0:0:0:0:0:0", "BIS")
+expect(GC:GetSlotItem(12) and GC:GetSlotItem(12).itemID == 82002, "ring 2 stays equipped when ring 1 is swapped")
+cmp = GC:GetStatComparison()
+expect(math.abs((cmp.compare.STRENGTH or 0) - (200 + 6)) < 0.05, "ring 1 swap +6 Str leaves ring 2's +7 in the total")
+
+-- Set bonus lost on swap: 2pc +20 Spell Power
+UnitClass = function() return "Paladin", "PALADIN", 2 end
+MOCK_TALENT_RANKS[105332] = 5
+MOCK_TALENT_RANKS[110882] = 5
+function UnitStat(_, idx)
+    local vals = { [1] = 80, [2] = 50, [3] = 200, [4] = 150, [5] = 90 }
+    return vals[idx], vals[idx]
+end
+function GetSpellBonusDamage() return 100 end
+MOCK_ITEM_DB[83001] = { name = "Lawbringer Helm", quality = 4, ilvl = 66, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[83002] = { name = "Lawbringer Spaulders", quality = 4, ilvl = 66, equipLoc = "INVTYPE_SHOULDER", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[83003] = { name = "Plain Helm", quality = 4, ilvl = 70, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_STATS[83001] = { ITEM_MOD_INTELLECT_SHORT = 12 }
+MOCK_ITEM_STATS[83002] = { ITEM_MOD_INTELLECT_SHORT = 10 }
+MOCK_ITEM_STATS[83003] = { ITEM_MOD_INTELLECT_SHORT = 18 }
+MOCK_TOOLTIPS[83001] = {
+    "Lawbringer Armor (2/8)",
+    "+12 Intellect",
+    "(2) Set: +20 Spell Power.",
+}
+MOCK_TOOLTIPS[83002] = {
+    "Lawbringer Armor (2/8)",
+    "+10 Intellect",
+    "(2) Set: +20 Spell Power.",
+}
+MOCK_TOOLTIPS[83003] = { "Plain Helm", "+18 Intellect" }
+equipped[1] = 83001
+equipped[3] = 83002
+equipped[11] = nil
+equipped[12] = nil
+equipped[16] = nil
+equipped[17] = nil
+GC.initialized = false
+GC:ResetToEquipped()
+local setKeep = GC.SetBonusStatsForLoadout(GC.loadout)
+expect((setKeep.SPELL_POWER or 0) == 20, "2pc set bonus counted once, not per item (got " .. tostring(setKeep.SPELL_POWER) .. ")")
+GC:SetSlotItem(1, 83003, "item:83003:0:0:0:0:0:0:0", "BIS")
+local setLost = GC.SetBonusStatsForLoadout(GC.loadout)
+expect((setLost.SPELL_POWER or 0) == 0, "breaking 2pc removes the set spell power")
+cmp = GC:GetStatComparison()
+-- Int delta (18-12)*1.10 = 6.6; Champion SP = 6.6*0.60 = 3.96; set loss = -20
+expect(math.abs((cmp.compare.SPELL_POWER or 0) - (100 - 20 + 3.96)) < 0.05, "losing 2pc set bonus subtracts 20 SP and keeps Champion conversion (got " .. tostring(cmp.compare.SPELL_POWER) .. ")")
+
+-- Stale cache: buff change is picked up on the next comparison without a manual Refresh
+MOCK_AURA_LIST = nil
+GC.SetIncludeActiveBuffs(true)
+cmp = GC:GetStatComparison()
+expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.10) < 0.001, "no Kings: Int multiplier is talent only")
+MOCK_AURA_LIST = { { id = 20217, name = "Blessing of Kings" } }
+cmp = GC:GetStatComparison()
+expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.21) < 0.001, "Kings applied on next comparison after buff gain")
+
+expect(GC.IsSearchQuality(3) and GC.IsSearchQuality(4), "search still limited to blue/purple")
+expect(not GC.IsSearchQuality(2) and not GC.IsSearchQuality(5), "green and legendary stay excluded")
+expect(GC.SEARCH_PAGE_SIZE == 15, "search page size remains 15")
+
 -- Restore mocks so later runs stay isolated
 MOCK_SECRET = {}
 MOCK_TALENT_RANKS = {}
+MOCK_AURA_LIST = nil
+MOCK_TOOLTIPS = {}
 UnitStat = nil
 UnitHealthMax = nil
 GetExpertise = nil
+UnitClass = function() return "Paladin", "PALADIN", 2 end
 GC.SetApplyBisEnchants(false)
 GC.SetIncludeActiveBuffs(true)
 
