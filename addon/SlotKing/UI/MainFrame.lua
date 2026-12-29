@@ -96,6 +96,9 @@ function MainFrame:Create()
             if ns.GearCompareUI then
                 ns.GearCompareUI:RefreshModel()
             end
+            if ns.SavedLoadoutsUI then
+                ns.SavedLoadoutsUI:RefreshModel()
+            end
         end
         if ns.Debug then
             ns.Debug:SafeCall("MainFrame:OnShow", onShow)
@@ -203,6 +206,12 @@ function MainFrame:Create()
     end)
     tabCompare:SetPoint("LEFT", tabBis, "RIGHT", 6, 0)
     self.tabCompare = tabCompare
+
+    local tabLoadouts = ns.Widgets.CreateButton(titleBar, 84, 20, "Loadouts", function()
+        MainFrame:SetTab("LOADOUTS")
+    end)
+    tabLoadouts:SetPoint("LEFT", tabCompare, "RIGHT", 6, 0)
+    self.tabLoadouts = tabLoadouts
     self.StyleTab = StyleTab
 
     self.frame = f
@@ -273,6 +282,12 @@ function MainFrame:Create()
     if ns.GearCompareUI then
         ns.GearCompareUI:Create(f)
     end
+    if ns.SavedLoadoutsUI then
+        ns.SavedLoadoutsUI:Create(f)
+    end
+    if ns.LootAlert then
+        ns.LootAlert:Create()
+    end
 
     self:ApplyTabVisibility()
 
@@ -283,11 +298,13 @@ end
 function MainFrame:ApplyTabVisibility()
     local tab = self.state.selectedTab or "BIS"
     local isCompare = tab == "COMPARE"
+    local isLoadouts = tab == "LOADOUTS"
+    local isBis = not isCompare and not isLoadouts
     if ns.PaperDoll and ns.PaperDoll.panel then
-        ns.PaperDoll.panel:SetShown(not isCompare)
+        ns.PaperDoll.panel:SetShown(isBis)
     end
     if ns.Browser and ns.Browser.panel then
-        ns.Browser.panel:SetShown(not isCompare)
+        ns.Browser.panel:SetShown(isBis)
     end
     if ns.GearCompareUI and ns.GearCompareUI.panel then
         if isCompare then
@@ -298,17 +315,29 @@ function MainFrame:ApplyTabVisibility()
             ns.GearCompareUI:Hide()
         end
     end
+    if ns.SavedLoadoutsUI and ns.SavedLoadoutsUI.panel then
+        if isLoadouts then
+            if not ns.SavedLoadoutsUI.panel:IsShown() then
+                ns.SavedLoadoutsUI:Show()
+            end
+        else
+            ns.SavedLoadoutsUI:Hide()
+        end
+    end
     if self.tabBis and self.StyleTab then
-        self.StyleTab(self.tabBis, not isCompare)
+        self.StyleTab(self.tabBis, isBis)
         self.StyleTab(self.tabCompare, isCompare)
+        if self.tabLoadouts then
+            self.StyleTab(self.tabLoadouts, isLoadouts)
+        end
     end
     if self.lastUpdatedText then
-        self.lastUpdatedText:SetShown(not isCompare)
+        self.lastUpdatedText:SetShown(isBis)
     end
 end
 
 function MainFrame:SetTab(tab)
-    if tab ~= "COMPARE" then
+    if tab ~= "COMPARE" and tab ~= "LOADOUTS" then
         tab = "BIS"
     end
     local prev = self.state.selectedTab
@@ -319,6 +348,14 @@ function MainFrame:SetTab(tab)
     if tab == "COMPARE" and ns.GearCompare then
         ns.GearCompare:EnsureLoadout()
         ns.GearCompare:ScanBags()
+    end
+    if tab == "LOADOUTS" then
+        if ns.SavedLoadouts then
+            ns.SavedLoadouts:EnsureEditor()
+        end
+        if ns.GearCompare then
+            ns.GearCompare:ScanBags()
+        end
     end
     self:ApplyTabVisibility()
     self:Refresh(false)
@@ -377,6 +414,16 @@ function MainFrame:Refresh(resetScroll)
                 ns.Debug:SafeCall("GearCompareUI:Refresh", ns.GearCompareUI.Refresh, ns.GearCompareUI)
             else
                 ns.GearCompareUI:Refresh()
+            end
+        end
+        return
+    end
+    if self.state.selectedTab == "LOADOUTS" then
+        if ns.SavedLoadoutsUI then
+            if ns.Debug then
+                ns.Debug:SafeCall("SavedLoadoutsUI:Refresh", ns.SavedLoadoutsUI.Refresh, ns.SavedLoadoutsUI)
+            else
+                ns.SavedLoadoutsUI:Refresh()
             end
         end
         return

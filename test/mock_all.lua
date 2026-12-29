@@ -219,7 +219,34 @@ GameTooltip_ShowCompareItem = function() end
 function SetPortraitTexture() end
 MOCK_CURSOR = { 500, 500 }
 function GetCursorPosition() return MOCK_CURSOR[1], MOCK_CURSOR[2] end
-function GetTime() return 123.45 end
+MOCK_TIME = 123.45
+function GetTime() return MOCK_TIME end
+MOCK_IN_INSTANCE = false
+MOCK_INSTANCE_TYPE = "none"
+function IsInInstance()
+    return MOCK_IN_INSTANCE, MOCK_INSTANCE_TYPE
+end
+MOCK_LOOT_ROLLS = {}
+function GetLootRollItemLink(rollID)
+    return MOCK_LOOT_ROLLS[rollID]
+end
+function GetLootRollItemInfo(rollID)
+    local link = MOCK_LOOT_ROLLS[rollID]
+    return nil, link, 1, 4
+end
+MOCK_LOOT_SLOTS = {}
+function GetNumLootItems()
+    return MOCK_LOOT_SLOTS.n or 0
+end
+function GetLootSlotLink(slot)
+    return MOCK_LOOT_SLOTS[slot]
+end
+MOCK_SOUNDS = {}
+function PlaySound(id)
+    MOCK_SOUNDS[#MOCK_SOUNDS + 1] = id
+    return true
+end
+SOUNDKIT = { RAID_WARNING = 8959 }
 CLASS_ICON_TCOORDS = {}
 Minimap = CreateFrame("Minimap", "Minimap")
 Minimap:SetSize(140, 140)
@@ -1461,6 +1488,157 @@ ns.StatEngine.Refresh({ includeActiveBuffs = false })
 expect(math.abs((ns.StatEngine.liveBaseline.ARMOR or 0) - 2000) < 0.2, "unbuffed armor divides out Inspiration +25% (got " .. tostring(ns.StatEngine.liveBaseline.ARMOR) .. ")")
 MOCK_AURA_LIST = nil
 GC.SetIncludeActiveBuffs(true)
+
+-- Saved Loadouts + loot-drop alerts
+local SL = ns.SavedLoadouts
+local LM = ns.LootMonitor
+expect(SL ~= nil, "SavedLoadouts loaded")
+expect(LM ~= nil, "LootMonitor loaded")
+expect(ns.SavedLoadoutsUI ~= nil, "SavedLoadoutsUI loaded")
+expect(ns.LootAlert ~= nil, "LootAlert loaded")
+expect(ns.MainFrame.tabLoadouts ~= nil, "Loadouts tab button created")
+
+ns.MainFrame.state.selectedClass = "PALADIN"
+ns.MainFrame.state.selectedSpec = "Holy"
+ns.MainFrame.state.selectedSource = "wowtbc"
+ns.MainFrame.state.selectedPhase = "phase1"
+
+MOCK_ITEM_DB[91001] = { name = "Wish Helm", quality = 4, ilvl = 66, equipLoc = "INVTYPE_HEAD", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[91002] = { name = "Wish Chest", quality = 4, ilvl = 66, equipLoc = "INVTYPE_CHEST", itemType = "Armor", subType = "Plate", classID = 4, subclassID = 4 }
+MOCK_ITEM_DB[91003] = { name = "Wish Ring", quality = 3, ilvl = 63, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_DB[91004] = { name = "Shared Trinket", quality = 4, ilvl = 70, equipLoc = "INVTYPE_TRINKET", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+
+local holyHeadEnchant = SL.GetDefaultEnchantID(1, ns.MainFrame.state)
+expect(holyHeadEnchant == 1509, "Holy Paladin head defaults to Lesser Arcanum of Voracity 1509 (got " .. tostring(holyHeadEnchant) .. ")")
+
+SL:LoadEditor(1)
+SL:SetEditorSlot(1, 91001, "item:91001:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+expect(SL:GetEditorSlot(1) and SL:GetEditorSlot(1).itemID == 91001, "loadout 1 editor stores helm")
+expect(SL:GetEditorSlot(1).enchantID == 1509, "picking a helm defaults to the BiS head enchant")
+SL:SetEditorEnchant(1, 1509)
+expect(SL:Save(1), "save loadout 1")
+
+SL:LoadEditor(2)
+SL:SetEditorSlot(5, 91002, "item:91002:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+SL:SetEditorSlot(13, 91004, "item:91004:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+expect(SL:Save(2), "save loadout 2")
+
+SL:LoadEditor(3)
+SL:SetEditorSlot(11, 91003, "item:91003:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+SL:SetEditorSlot(13, 91004, "item:91004:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+expect(SL:Save(3), "save loadout 3")
+expect(SL:Save(4) == false, "saving a 4th loadout is rejected")
+expect(SL.GetSaved(4) == nil, "loadout index 4 is invalid")
+
+local saved1 = SL.GetSaved(1)
+expect(saved1 and saved1.slots[1] and saved1.slots[1].itemID == 91001, "saved loadout 1 keeps helm item ID")
+expect(saved1.slots[1].enchantID == 1509, "saved loadout 1 keeps helm enchant ID")
+local saved2 = SL.GetSaved(2)
+expect(saved2 and saved2.slots[5] and saved2.slots[5].itemID == 91002, "saved loadout 2 keeps chest item ID")
+local saved3 = SL.GetSaved(3)
+expect(saved3 and saved3.slots[11] and saved3.slots[11].itemID == 91003, "saved loadout 3 keeps ring item ID")
+
+-- Persistence: editor reload from SavedVariables
+SL.editor = {}
+SL._editorReady = false
+SL:EnsureEditor()
+SL:LoadEditor(1)
+expect(SL:GetEditorSlot(1) and SL:GetEditorSlot(1).itemID == 91001, "reloading editor restores loadout 1 helm")
+expect(SL:GetEditorSlot(1).enchantID == 1509, "reloading editor restores loadout 1 enchant")
+local persisted = SlotKingDB.savedLoadouts and SlotKingDB.savedLoadouts["Joe-Forever"]
+expect(persisted and persisted[1] and persisted[2] and persisted[3], "saved loadouts persist per character in SlotKingDB")
+
+SL:Rename(2, "Raid Night")
+expect(SL.GetSaved(2).name == "Raid Night", "rename updates saved loadout name")
+SL:Clear(3)
+expect(SL.GetSaved(3).slots[11] == nil and SL.GetSaved(3).slots[13] == nil, "clear empties loadout 3")
+-- Restore loadout 3 for multi-loadout alert tests
+SL:LoadEditor(3)
+SL:SetEditorSlot(11, 91003, "item:91003:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+SL:SetEditorSlot(13, 91004, "item:91004:0:0:0:0:0:0:0", nil, ns.MainFrame.state)
+SL:Save(3)
+
+expect(SL.FormatLoadoutList({ 1 }) == "Loadout 1", "single loadout label")
+expect(SL.FormatLoadoutList({ 1, 3 }) == "Loadout 1 & 3", "two-loadout label uses Loadout 1 & 3")
+expect(SL.AlertMessage({ 1 }) == "This item is on Loadout 1, roll need for it!", "alert text matches the requested wording")
+expect(SL.AlertMessage({ 1, 3 }) == "This item is on Loadout 1 & 3, roll need for it!", "multi-loadout alert lists both loadouts")
+
+SL:LoadIntoGearCompare(1)
+expect(GC:GetSlotItem(1) and GC:GetSlotItem(1).itemID == 91001, "Load into Gear Compare applies saved helm")
+
+SlotKingMainFrame:Show()
+ns.MainFrame:SetTab("LOADOUTS")
+expect(ns.MainFrame.state.selectedTab == "LOADOUTS", "SetTab LOADOUTS")
+expect(ns.SavedLoadoutsUI.panel and ns.SavedLoadoutsUI.panel:IsShown(), "loadouts panel shown")
+expect(ns.PaperDoll.panel and not ns.PaperDoll.panel:IsShown(), "BiS paperdoll hidden on loadouts tab")
+expect(ns.GearCompareUI.panel and not ns.GearCompareUI.panel:IsShown(), "compare panel hidden on loadouts tab")
+ns.MainFrame:SetTab("BIS")
+SlotKingMainFrame:Hide()
+
+-- Loot monitoring
+LM:ResetDedupe()
+if ns.LootAlert then ns.LootAlert:Hide() end
+MOCK_IN_INSTANCE = false
+MOCK_INSTANCE_TYPE = "none"
+MOCK_LOOT_ROLLS[7] = "|cffa335ee|Hitem:91001:0:0:0:0:0:0:0|h[Wish Helm]|h|r"
+local outside = LM:OnLootRoll(7)
+expect(not outside, "no loot-roll alert outside an instance")
+expect(not ns.LootAlert:IsShown(), "alert frame stays hidden outside instances")
+
+MOCK_IN_INSTANCE = true
+MOCK_INSTANCE_TYPE = "pvp"
+expect(not LM:OnLootRoll(7), "battleground is not treated as a dungeon or raid")
+
+MOCK_INSTANCE_TYPE = "party"
+LM:ResetDedupe()
+ns.LootAlert:Hide()
+local rolled = LM:OnLootRoll(7)
+expect(rolled, "START_LOOT_ROLL alerts for a saved loadout item in a dungeon")
+expect(ns.LootAlert:IsShown(), "loot alert popup is shown")
+expect(ns.LootAlert.lastMessage == "This item is on Loadout 1, roll need for it!", "roll alert uses the exact Loadout 1 wording")
+local rolledAgain = LM:OnLootRoll(7)
+expect(not rolledAgain, "the same loot roll does not alert twice")
+
+MOCK_INSTANCE_TYPE = "raid"
+LM:ResetDedupe()
+ns.LootAlert:Hide()
+MOCK_LOOT_SLOTS = { n = 1, [1] = "|cffa335ee|Hitem:91002:0:0:0:0:0:0:0|h[Wish Chest]|h|r" }
+fire("LOOT_OPENED", false, false)
+expect(ns.LootAlert:IsShown(), "LOOT_OPENED scans the loot window")
+expect(ns.LootAlert.lastMessage == "This item is on Loadout 2, roll need for it!", "loot window alert names Loadout 2")
+fire("LOOT_READY", false)
+expect(LM:WasRecentlyAlerted(91002, nil), "LOOT_READY does not re-alert the same drop")
+
+LM:ResetDedupe()
+ns.LootAlert:Hide()
+fire("CHAT_MSG_LOOT", "Bob receives loot: |cffa335ee|Hitem:91004:0:0:0:0:0:0:0|h[Shared Trinket]|h|r.")
+expect(ns.LootAlert:IsShown(), "CHAT_MSG_LOOT alerts when another player receives a saved item")
+expect(ns.LootAlert.lastMessage == "This item is on Loadout 2 & 3, roll need for it!", "shared item lists Loadout 2 & 3")
+
+LM:ResetDedupe()
+ns.LootAlert:Hide()
+MOCK_TIME = MOCK_TIME + 1
+fire("START_LOOT_ROLL", 7, 60000)
+fire("CHAT_MSG_LOOT", "You receive loot: |cffa335ee|Hitem:91001:0:0:0:0:0:0:0|h[Wish Helm]|h|r.")
+expect(ns.LootAlert.lastItemID == 91001, "roll then chat for the same drop keeps a single alert item")
+
+SL.SetAlertEnabled(false)
+LM:ResetDedupe()
+ns.LootAlert:Hide()
+expect(not LM:OnLootRoll(7), "disabled loot alert suppresses drops")
+SL.SetAlertEnabled(true)
+
+LM:ResetDedupe()
+ns.LootAlert:Hide()
+slash("loottest")
+expect(ns.LootAlert:IsShown(), "/slotking loottest shows a sample popup")
+
+MOCK_IN_INSTANCE = false
+MOCK_INSTANCE_TYPE = "none"
+MOCK_LOOT_ROLLS = {}
+MOCK_LOOT_SLOTS = {}
+LM:ResetDedupe()
+ns.LootAlert:Hide()
 
 -- Restore mocks so later runs stay isolated
 MOCK_SECRET = {}
