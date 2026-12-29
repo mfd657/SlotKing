@@ -2114,7 +2114,7 @@ ns.Data.ItemLocations = {
     [280898] = { name = "Wildstalker's Helm", quality = 4, ilvl = 70, source = "Onyxia's Lair — Onyxia" },
     [280899] = { name = "Gauntlets of Glory", quality = 4, ilvl = 70, source = "Barrow Deeps — Ravus and Darlissa" },
     [280900] = { name = "Greaves of Glory", quality = 4, ilvl = 70, source = "Tracker Stillwind" },
-    [280901] = { name = "Legplates of Glory", quality = 4, ilvl = 72, source = "Barrow Deeps — Sonya Darkhallow" },
+    [280901] = { name = "Legplates of Glory", quality = 4, ilvl = 72, source = "Sonya Darkhallow" },
     [280902] = { name = "Breastplate of Glory", quality = 4, ilvl = 72, source = "The Wild King" },
     [280903] = { name = "Shoulders of Glory", quality = 4, ilvl = 70, source = "Hyjal Summit — Kathris the Haunted" },
     [280904] = { name = "Helm of Glory", quality = 4, ilvl = 70, source = "Onyxia's Lair — Onyxia" },

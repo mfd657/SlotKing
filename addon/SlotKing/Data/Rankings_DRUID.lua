@@ -2511,6 +2511,7 @@ ns.Data.Rankings["DRUID"]["Restoration"] = {
             ["CHEST"] = {
                 { id = 280974, rank = "BiS" },
                 { id = 279024, rank = "BiS" },
+                { id = 278608, rank = "Great" },
                 { id = 278420, rank = "Great" },
                 { id = 278255, rank = "Great" },
                 { id = 12462, rank = "Great" },
