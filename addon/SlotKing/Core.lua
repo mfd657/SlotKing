@@ -32,7 +32,14 @@ eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("PLAYER_TALENT_UPDATE")
 eventFrame:RegisterEvent("TRAIT_CONFIG_UPDATED")
+eventFrame:RegisterEvent("TRAIT_NODE_CHANGED")
 eventFrame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
+eventFrame:RegisterEvent("UNIT_STATS")
+eventFrame:RegisterEvent("UNIT_AURA")
+eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+if ns.LootMonitor and ns.LootMonitor.RegisterEvents then
+    ns.LootMonitor:RegisterEvents(eventFrame)
+end
 
 local function OnAddonLoaded()
     local existed = SlotKingDB ~= nil
@@ -62,6 +69,12 @@ local function OnEvent(_, event, arg1, ...)
         ns.PlayerState:ScanInventory()
         ns.MainFrame:Create()
         ns.MainFrame:InitStateFromPlayer()
+        if ns.SavedLoadouts then
+            ns.SavedLoadouts:EnsureEditor()
+        end
+        if ns.LootMonitor then
+            ns.LootMonitor:OnEvent("PLAYER_ENTERING_WORLD", isInitialLogin, isReloadingUi)
+        end
         local st = ns.MainFrame.state
         Log("INFO", "Core", "Initialized UI state: class=%s spec=%s source=%s phase=%s slot=%s",
             tostring(st.selectedClass), tostring(st.selectedSpec), tostring(st.selectedSource), tostring(st.selectedPhase), tostring(st.selectedSlot))
@@ -70,6 +83,9 @@ local function OnEvent(_, event, arg1, ...)
         ns.PlayerState:ScanInventory()
         if ns.GearCompare then
             ns.GearCompare:ScanBags()
+        end
+        if ns.StatEngine then
+            ns.StatEngine.Refresh()
         end
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
@@ -99,15 +115,31 @@ local function OnEvent(_, event, arg1, ...)
             ns.MainFrame:Refresh(false)
         end
     elseif event == "GET_ITEM_INFO_RECEIVED" then
-        if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() and ns.MainFrame.state.selectedTab == "COMPARE" then
+        if ns.MainFrame.frame and ns.MainFrame.frame:IsShown()
+            and (ns.MainFrame.state.selectedTab == "COMPARE" or ns.MainFrame.state.selectedTab == "LOADOUTS") then
             ns.MainFrame:Refresh(false)
         end
-    elseif event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
+    elseif event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED"
+        or event == "TRAIT_NODE_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
         Log("INFO", "Core", "%s - re-detecting spec", event)
         ns.PlayerState:DetectPlayerSpec()
+        if ns.StatEngine then
+            ns.StatEngine.Refresh()
+        end
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
         end
+    elseif event == "UNIT_STATS" or event == "UNIT_AURA" or event == "UPDATE_SHAPESHIFT_FORM" then
+        if arg1 == "player" or arg1 == nil then
+            if ns.StatEngine then
+                ns.StatEngine.Refresh()
+            end
+            if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() and ns.MainFrame.state.selectedTab == "COMPARE" then
+                ns.MainFrame:Refresh(false)
+            end
+        end
+    elseif ns.LootMonitor then
+        ns.LootMonitor:OnEvent(event, arg1, ...)
     end
 end
 
@@ -150,6 +182,7 @@ local function PrintHelp()
     Print("  |cFFD4AF37/slotking info|r - print class/spec/inventory detection info")
     Print("  |cFFD4AF37/slotking minimap|r - show or hide the minimap button")
     Print("  |cFFD4AF37/slotking reset|r - reset window position and slot filter")
+    Print("  |cFFD4AF37/slotking loottest|r - show a sample saved-loadout loot alert")
     Print("  |cFFD4AF37/slotking help|r - show this list")
 end
 
@@ -205,6 +238,13 @@ local function HandleSlash(msg)
             Print("Minimap button " .. (shown and "|cFF3CD070shown|r" or "|cFF98A2B7hidden|r") .. ".")
         else
             Print("Minimap button unavailable.")
+        end
+    elseif cmd == "loottest" then
+        if ns.LootMonitor then
+            ns.LootMonitor:ShowTestAlert()
+            Print("Showing a sample loadout loot alert.")
+        else
+            Print("Loot alert unavailable.")
         end
     elseif cmd == "help" then
         PrintHelp()
