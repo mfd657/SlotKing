@@ -277,12 +277,25 @@ function SavedLoadoutsUI:Create(parent)
     ns.Widgets.ApplyBackdrop(right, T.bgPanel, T.borderGold, 1)
     self.right = right
 
+    local function FitButton(btn, minWidth)
+        local width = minWidth or 54
+        if btn.label and btn.label.GetStringWidth then
+            local textW = btn.label:GetStringWidth() or 0
+            if textW > 0 then
+                width = math.max(width, math.ceil(textW) + 16)
+            end
+        end
+        btn:SetWidth(width)
+        return width
+    end
+
     self.loadoutButtons = {}
     for i = 1, 3 do
         local idx = i
-        local btn = ns.Widgets.CreateButton(right, 92, 22, "Loadout " .. i, function()
+        local btn = ns.Widgets.CreateButton(right, 84, 22, "Loadout " .. i, function()
             SavedLoadoutsUI:SelectLoadout(idx)
         end)
+        FitButton(btn, 78)
         if i == 1 then
             btn:SetPoint("TOPLEFT", 12, -10)
         else
@@ -291,38 +304,16 @@ function SavedLoadoutsUI:Create(parent)
         self.loadoutButtons[i] = btn
     end
 
-    local saveBtn = ns.Widgets.CreateButton(right, 58, 22, "Save", function()
-        SL:Save(SL.activeIndex)
-        SavedLoadoutsUI:Refresh()
-    end)
-    saveBtn:SetPoint("TOPRIGHT", -12, -10)
-    self.saveBtn = saveBtn
-
-    local loadBtn = ns.Widgets.CreateButton(right, 118, 22, "Load into Compare", function()
-        SL:LoadIntoGearCompare(SL.activeIndex)
-        if ns.MainFrame then
-            ns.MainFrame:SetTab("COMPARE")
-        end
-    end)
-    loadBtn:SetPoint("RIGHT", saveBtn, "LEFT", -6, 0)
-    self.loadBtn = loadBtn
-
-    local clearBtn = ns.Widgets.CreateButton(right, 54, 22, "Clear", function()
-        SL:Clear(SL.activeIndex)
-        SavedLoadoutsUI:Refresh()
-    end)
-    clearBtn:SetPoint("RIGHT", loadBtn, "LEFT", -6, 0)
-    self.clearBtn = clearBtn
-
     local renameBtn = ns.Widgets.CreateButton(right, 64, 22, "Rename", function()
         SavedLoadoutsUI:ToggleRename()
     end)
+    FitButton(renameBtn, 62)
     renameBtn:SetPoint("TOPLEFT", 12, -38)
     self.renameBtn = renameBtn
 
     local nameBox = CreateFrame("EditBox", "SlotKingSavedLoadoutsRename", right, "BackdropTemplate")
     nameBox:SetPoint("LEFT", renameBtn, "RIGHT", 6, 0)
-    nameBox:SetSize(160, 22)
+    nameBox:SetSize(132, 22)
     nameBox:SetAutoFocus(false)
     if nameBox.SetFontObject then
         nameBox:SetFontObject(GameFontHighlightSmall)
@@ -345,9 +336,35 @@ function SavedLoadoutsUI:Create(parent)
     end)
     self.nameBox = nameBox
 
+    local saveBtn = ns.Widgets.CreateButton(right, 58, 22, "Save", function()
+        SL:Save(SL.activeIndex)
+        SavedLoadoutsUI:Refresh()
+    end)
+    FitButton(saveBtn, 52)
+    saveBtn:SetPoint("LEFT", nameBox, "RIGHT", 6, 0)
+    self.saveBtn = saveBtn
+
+    local loadBtn = ns.Widgets.CreateButton(right, 118, 22, "Load into Compare", function()
+        SL:LoadIntoGearCompare(SL.activeIndex)
+        if ns.MainFrame then
+            ns.MainFrame:SetTab("COMPARE")
+        end
+    end)
+    FitButton(loadBtn, 118)
+    loadBtn:SetPoint("LEFT", saveBtn, "RIGHT", 6, 0)
+    self.loadBtn = loadBtn
+
+    local clearBtn = ns.Widgets.CreateButton(right, 54, 22, "Clear", function()
+        SL:Clear(SL.activeIndex)
+        SavedLoadoutsUI:Refresh()
+    end)
+    FitButton(clearBtn, 52)
+    clearBtn:SetPoint("LEFT", loadBtn, "RIGHT", 6, 0)
+    self.clearBtn = clearBtn
+
     local alertToggle = CreateFrame("Button", nil, right)
     alertToggle:SetSize(118, 18)
-    alertToggle:SetPoint("LEFT", nameBox, "RIGHT", 10, 0)
+    alertToggle:SetPoint("TOPLEFT", 12, -64)
     local alertLabel = alertToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     alertLabel:SetPoint("LEFT", 0, 0)
     alertToggle.label = alertLabel
@@ -370,7 +387,7 @@ function SavedLoadoutsUI:Create(parent)
     self.soundToggle = soundToggle
 
     local slotTitle = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    slotTitle:SetPoint("TOPLEFT", 12, -66)
+    slotTitle:SetPoint("TOPLEFT", 12, -86)
     slotTitle:SetTextColor(T.textGold[1], T.textGold[2], T.textGold[3], 1)
     slotTitle:SetText("Select a slot")
     self.slotTitle = slotTitle
@@ -378,11 +395,11 @@ function SavedLoadoutsUI:Create(parent)
     local searchBtn = ns.Widgets.CreateButton(right, 72, 24, "Search", function()
         SavedLoadoutsUI:SubmitSearch()
     end)
-    searchBtn:SetPoint("TOPRIGHT", -12, -86)
+    searchBtn:SetPoint("TOPRIGHT", -12, -106)
     self.searchBtn = searchBtn
 
     local searchBox = CreateFrame("EditBox", "SlotKingSavedLoadoutsSearch", right, "BackdropTemplate")
-    searchBox:SetPoint("TOPLEFT", 12, -86)
+    searchBox:SetPoint("TOPLEFT", 12, -106)
     searchBox:SetPoint("RIGHT", searchBtn, "LEFT", -6, 0)
     searchBox:SetHeight(24)
     searchBox:SetAutoFocus(false)
@@ -426,8 +443,8 @@ function SavedLoadoutsUI:Create(parent)
     self.visibleSearchCount = GC.SEARCH_PAGE_SIZE or 15
 
     local statusText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("TOPLEFT", 12, -114)
-    statusText:SetPoint("TOPRIGHT", -12, -114)
+    statusText:SetPoint("TOPLEFT", 12, -134)
+    statusText:SetPoint("TOPRIGHT", -12, -134)
     statusText:SetJustifyH("LEFT")
     statusText:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
     self.statusText = statusText
@@ -472,7 +489,7 @@ function SavedLoadoutsUI:Create(parent)
     self.enchantRows = {}
 
     local pickerScroll = CreateFrame("ScrollFrame", "SlotKingSavedLoadoutsPickerScroll", right, "UIPanelScrollFrameTemplate")
-    pickerScroll:SetPoint("TOPLEFT", 10, -132)
+    pickerScroll:SetPoint("TOPLEFT", 10, -152)
     pickerScroll:SetPoint("BOTTOMRIGHT", enchantPanel, "TOPRIGHT", -22, 8)
     pickerScroll:SetScript("OnVerticalScroll", function()
         SavedLoadoutsUI:MaybePaginateSearch()

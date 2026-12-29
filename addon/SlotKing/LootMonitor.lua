@@ -58,24 +58,53 @@ function LootMonitor:ResetDedupe()
     wipe(self.seenKeys)
 end
 
-function LootMonitor:WasRecentlyAlerted(itemID, key)
+function LootMonitor:ExpireDedupe()
     local now = Now()
-    if key and self.seenKeys[key] then
-        return true
+    local window = self.DEDUPE_SECONDS or 12
+    for itemID, stamped in pairs(self.recent) do
+        if type(stamped) ~= "number" or (now - stamped) >= window then
+            self.recent[itemID] = nil
+        end
+    end
+    for key, stamped in pairs(self.seenKeys) do
+        if type(stamped) ~= "number" or (now - stamped) >= window then
+            self.seenKeys[key] = nil
+        end
+    end
+end
+
+function LootMonitor:ClearLootWindowKeys()
+    for key in pairs(self.seenKeys) do
+        if type(key) == "string" and (string.find(key, "^LOOT_", 1) or string.find(key, "^loot:", 1)) then
+            self.seenKeys[key] = nil
+        end
+    end
+end
+
+function LootMonitor:WasRecentlyAlerted(itemID, key)
+    self:ExpireDedupe()
+    local now = Now()
+    local window = self.DEDUPE_SECONDS or 12
+    if key then
+        local stamped = self.seenKeys[key]
+        if type(stamped) == "number" and (now - stamped) < window then
+            return true
+        end
     end
     local last = itemID and self.recent[itemID]
-    if last and (now - last) < self.DEDUPE_SECONDS then
+    if type(last) == "number" and (now - last) < window then
         return true
     end
     return false
 end
 
 function LootMonitor:MarkAlerted(itemID, key)
+    local now = Now()
     if itemID then
-        self.recent[itemID] = Now()
+        self.recent[itemID] = now
     end
     if key then
-        self.seenKeys[key] = true
+        self.seenKeys[key] = now
     end
 end
 
@@ -233,6 +262,8 @@ function LootMonitor:OnEvent(event, arg1, arg2, arg3)
         self:OnLootRoll(arg1)
     elseif event == "LOOT_OPENED" or event == "LOOT_READY" or event == "LOOT_SLOT_CHANGED" then
         self:ScanLootWindow(event)
+    elseif event == "LOOT_CLOSED" then
+        self:ClearLootWindowKeys()
     elseif event == "CHAT_MSG_LOOT" then
         self:OnChatLoot(arg1)
     elseif event == "ENCOUNTER_LOOT_RECEIVED" then
@@ -255,6 +286,7 @@ function LootMonitor:RegisterEvents(frame)
         "LOOT_OPENED",
         "LOOT_READY",
         "LOOT_SLOT_CHANGED",
+        "LOOT_CLOSED",
         "CHAT_MSG_LOOT",
         "ENCOUNTER_LOOT_RECEIVED",
         "LOOT_ITEM_ROLL_WON",

@@ -37,14 +37,44 @@ local function Trim(s)
     return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
 end
 
+function SavedLoadouts.ApplyEnchantToLink(itemLink, itemID, enchantID)
+    itemID = tonumber(itemID)
+    enchantID = tonumber(enchantID) or 0
+    if type(itemLink) == "string" and itemLink ~= "" then
+        local replaced, count = string.gsub(itemLink, "(item:%-?%d+:)%-?%d+", "%1" .. tostring(enchantID), 1)
+        if count and count > 0 then
+            return replaced
+        end
+    end
+    if not itemID then
+        return itemLink
+    end
+    return string.format("item:%d:%d:0:0:0:0:0:0", itemID, enchantID)
+end
+
+local function NormalizeEnchantID(enchantID)
+    enchantID = tonumber(enchantID)
+    if not enchantID or enchantID == 0 then
+        return nil
+    end
+    return enchantID
+end
+
 local function CopySlot(entry)
     if not entry or not entry.itemID then
         return nil
     end
+    local itemID = tonumber(entry.itemID)
+    local enchantID = NormalizeEnchantID(entry.enchantID)
+    -- Older saves may have stored the source link's enchant while enchantID
+    -- held the displayed/default value. enchantID is the source of truth.
+    if not enchantID and entry.itemLink and ns.EnchantLogic then
+        enchantID = NormalizeEnchantID(ns.EnchantLogic.ParseEnchantIdFromLink(entry.itemLink))
+    end
     return {
-        itemID = tonumber(entry.itemID),
-        enchantID = entry.enchantID and tonumber(entry.enchantID) or nil,
-        itemLink = entry.itemLink,
+        itemID = itemID,
+        enchantID = enchantID,
+        itemLink = SavedLoadouts.ApplyEnchantToLink(entry.itemLink, itemID, enchantID),
     }
 end
 
@@ -90,7 +120,7 @@ local function EnsureDB()
             store[i] = { name = DefaultName(i), slots = {} }
         else
             store[i].name = store[i].name or DefaultName(i)
-            store[i].slots = store[i].slots or {}
+            store[i].slots = CopySlots(store[i].slots or {})
         end
     end
     return store
@@ -185,12 +215,7 @@ function SavedLoadouts.GetEnchantName(enchantID)
 end
 
 function SavedLoadouts.MakeItemLink(itemID, enchantID)
-    itemID = tonumber(itemID)
-    if not itemID then
-        return nil
-    end
-    enchantID = tonumber(enchantID) or 0
-    return string.format("item:%d:%d:0:0:0:0:0:0", itemID, enchantID)
+    return SavedLoadouts.ApplyEnchantToLink(nil, itemID, enchantID)
 end
 
 function SavedLoadouts:GetEditorSlot(slotID)
@@ -215,16 +240,20 @@ function SavedLoadouts:SetEditorSlot(slotID, itemID, itemLink, enchantID, state)
         return false
     end
     if enchantID == nil then
-        enchantID = SavedLoadouts.GetDefaultEnchantID(slotID, state)
+        -- Keep an already-enchanted owned item's current enchant. Unenchanted
+        -- picks (BiS list, AtlasLoot, empty bags) default to the slot BiS enchant.
+        local existing = itemLink and ns.EnchantLogic and ns.EnchantLogic.ParseEnchantIdFromLink(itemLink)
+        if existing then
+            enchantID = existing
+        else
+            enchantID = SavedLoadouts.GetDefaultEnchantID(slotID, state)
+        end
     end
-    enchantID = tonumber(enchantID)
-    if enchantID == 0 then
-        enchantID = nil
-    end
+    enchantID = NormalizeEnchantID(enchantID)
     self.editor[slotID] = {
         itemID = itemID,
         enchantID = enchantID,
-        itemLink = itemLink or SavedLoadouts.MakeItemLink(itemID, enchantID),
+        itemLink = SavedLoadouts.ApplyEnchantToLink(itemLink, itemID, enchantID),
     }
 
     local gc = ns.GearCompare
@@ -251,12 +280,9 @@ function SavedLoadouts:SetEditorEnchant(slotID, enchantID)
     if not entry then
         return false
     end
-    enchantID = tonumber(enchantID)
-    if enchantID == 0 then
-        enchantID = nil
-    end
+    enchantID = NormalizeEnchantID(enchantID)
     entry.enchantID = enchantID
-    entry.itemLink = SavedLoadouts.MakeItemLink(entry.itemID, enchantID)
+    entry.itemLink = SavedLoadouts.ApplyEnchantToLink(entry.itemLink, entry.itemID, enchantID)
     self.dirty = true
     return true
 end
@@ -359,8 +385,9 @@ function SavedLoadouts:LoadIntoGearCompare(index)
     for _, slotID in ipairs(COMPARE_SLOT_IDS) do
         local entry = sourceSlots[slotID] or sourceSlots[tostring(slotID)]
         if entry and entry.itemID then
-            local link = entry.itemLink or SavedLoadouts.MakeItemLink(entry.itemID, entry.enchantID)
-            gc:SetSlotItem(slotID, entry.itemID, link, "LOADOUT")
+            local normalized = CopySlot(entry)
+            local link = SavedLoadouts.ApplyEnchantToLink(normalized.itemLink, normalized.itemID, normalized.enchantID)
+            gc:SetSlotItem(slotID, normalized.itemID, link, "LOADOUT")
         end
     end
     Log("INFO", "Loaded loadout %d into Gear Compare", index)
