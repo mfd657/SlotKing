@@ -368,7 +368,7 @@ function GearCompareUI:Create(parent)
     local statsPanel = CreateFrame("Frame", nil, right, "BackdropTemplate")
     statsPanel:SetPoint("BOTTOMLEFT", 8, 8)
     statsPanel:SetPoint("BOTTOMRIGHT", -8, 8)
-    statsPanel:SetHeight(168)
+    statsPanel:SetHeight(196)
     ns.Widgets.ApplyBackdrop(statsPanel, T.bgCard, T.borderSubtle, 1)
     self.statsPanel = statsPanel
 
@@ -384,8 +384,66 @@ function GearCompareUI:Create(parent)
     statsHint:SetText("vs equipped")
     self.statsHint = statsHint
 
+    local bisToggle = CreateFrame("Button", nil, statsPanel)
+    bisToggle:SetSize(132, 16)
+    bisToggle:SetPoint("TOPLEFT", 10, -24)
+    local bisCheck = bisToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bisCheck:SetPoint("LEFT", 0, 0)
+    bisCheck:SetJustifyH("LEFT")
+    bisToggle.label = bisCheck
+    bisToggle:SetScript("OnClick", function()
+        local gc = ns.GearCompare
+        gc.SetApplyBisEnchants(not gc.GetApplyBisEnchants())
+        GearCompareUI:RefreshStats()
+    end)
+    bisToggle:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Apply BiS Enchants", T.textGold[1], T.textGold[2], T.textGold[3])
+        GameTooltip:AddLine("When enabled, candidate items with no enchant receive the slot's recommended BiS enchant stats during comparison. Items that already have an enchant are left unchanged.", 0.9, 0.92, 0.95, true)
+        GameTooltip:Show()
+    end)
+    bisToggle:SetScript("OnLeave", function()
+        ns.Tooltips.Hide()
+    end)
+    self.bisEnchantToggle = bisToggle
+
+    local buffToggle = CreateFrame("Button", nil, statsPanel)
+    buffToggle:SetSize(150, 16)
+    buffToggle:SetPoint("LEFT", bisToggle, "RIGHT", 8, 0)
+    local buffCheck = buffToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    buffCheck:SetPoint("LEFT", 0, 0)
+    buffCheck:SetJustifyH("LEFT")
+    buffToggle.label = buffCheck
+    buffToggle:SetScript("OnClick", function()
+        local gc = ns.GearCompare
+        gc.SetIncludeActiveBuffs(not gc.GetIncludeActiveBuffs())
+        GearCompareUI:RefreshStats()
+    end)
+    buffToggle:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Include Active Buffs", T.textGold[1], T.textGold[2], T.textGold[3])
+        GameTooltip:AddLine("When enabled, Equipped stats match the live character sheet, including Kings, Zandalar, class buffs, flasks, and food. When disabled, those buff benefits are stripped and swap deltas use unbuffed talent/racial multipliers.", 0.9, 0.92, 0.95, true)
+        GameTooltip:Show()
+    end)
+    buffToggle:SetScript("OnLeave", function()
+        ns.Tooltips.Hide()
+    end)
+    self.activeBuffToggle = buffToggle
+
+    local colEquipped = statsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    colEquipped:SetPoint("TOPRIGHT", statsPanel, "TOPRIGHT", -118, -26)
+    colEquipped:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
+    colEquipped:SetText("Equipped")
+    self.colEquipped = colEquipped
+
+    local colCompare = statsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    colCompare:SetPoint("TOPRIGHT", statsPanel, "TOPRIGHT", -58, -26)
+    colCompare:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
+    colCompare:SetText("Compare")
+    self.colCompare = colCompare
+
     local statsScroll = CreateFrame("ScrollFrame", "SlotKingGearCompareStatsScroll", statsPanel, "UIPanelScrollFrameTemplate")
-    statsScroll:SetPoint("TOPLEFT", 8, -26)
+    statsScroll:SetPoint("TOPLEFT", 8, -42)
     statsScroll:SetPoint("BOTTOMRIGHT", -24, 8)
     self.statsScroll = statsScroll
 
@@ -694,8 +752,11 @@ function GearCompareUI:AcquireStatRow(index)
         row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.label:SetPoint("LEFT", 4, 0)
         row.label:SetJustifyH("LEFT")
+        row.equipped = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.equipped:SetPoint("RIGHT", row, "RIGHT", -118, 0)
+        row.equipped:SetJustifyH("RIGHT")
         row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.value:SetPoint("RIGHT", row, "RIGHT", -90, 0)
+        row.value:SetPoint("RIGHT", row, "RIGHT", -58, 0)
         row.value:SetJustifyH("RIGHT")
         row.delta = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.delta:SetPoint("RIGHT", row, "RIGHT", -4, 0)
@@ -712,8 +773,22 @@ function GearCompareUI:RefreshStats()
     end
     local gc = ns.GearCompare
     local comparison = gc:GetStatComparison()
+    if self.bisEnchantToggle and self.bisEnchantToggle.label then
+        local on = gc.GetApplyBisEnchants()
+        self.bisEnchantToggle.label:SetText((on and "|cFFD4AF37[x]|r " or "|cFF98A2B7[ ]|r ") .. "Apply BiS Enchants")
+        self.bisEnchantToggle.label:SetTextColor(T.textLight[1], T.textLight[2], T.textLight[3], 1)
+    end
+    if self.activeBuffToggle and self.activeBuffToggle.label then
+        local on = gc.GetIncludeActiveBuffs()
+        self.activeBuffToggle.label:SetText((on and "|cFFD4AF37[x]|r " or "|cFF98A2B7[ ]|r ") .. "Include Active Buffs")
+        self.activeBuffToggle.label:SetTextColor(T.textLight[1], T.textLight[2], T.textLight[3], 1)
+    end
     if comparison.pending then
         self.statsHint:SetText("Loading item data...")
+    elseif comparison.mode == "live" and comparison.includeActiveBuffs == false then
+        self.statsHint:SetText("unbuffed")
+    elseif comparison.mode == "live" then
+        self.statsHint:SetText("live baseline")
     else
         self.statsHint:SetText("vs equipped")
     end
@@ -726,6 +801,10 @@ function GearCompareUI:RefreshStats()
         row:SetPoint("RIGHT", self.statsChild, "RIGHT", 0, 0)
         row.label:SetText(line.label)
         row.label:SetTextColor(T.textLight[1], T.textLight[2], T.textLight[3], 1)
+        if row.equipped then
+            row.equipped:SetText(gc.FormatStatValue(line, "equipped"))
+            row.equipped:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
+        end
         row.value:SetText(gc.FormatStatValue(line, "value"))
         row.value:SetTextColor(T.textLight[1], T.textLight[2], T.textLight[3], 1)
         local deltaText = gc.FormatStatDelta(line)
@@ -746,6 +825,7 @@ function GearCompareUI:RefreshStats()
         row:SetPoint("RIGHT", self.statsChild, "RIGHT", 0, 0)
         row.label:SetText("No gear stats to compare yet.")
         row.label:SetTextColor(T.textMuted[1], T.textMuted[2], T.textMuted[3], 1)
+        if row.equipped then row.equipped:SetText("") end
         row.value:SetText("")
         row.delta:SetText("")
         y = 16

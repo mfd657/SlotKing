@@ -32,7 +32,11 @@ eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("PLAYER_TALENT_UPDATE")
 eventFrame:RegisterEvent("TRAIT_CONFIG_UPDATED")
+eventFrame:RegisterEvent("TRAIT_NODE_CHANGED")
 eventFrame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
+eventFrame:RegisterEvent("UNIT_STATS")
+eventFrame:RegisterEvent("UNIT_AURA")
+eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 
 local function OnAddonLoaded()
     local existed = SlotKingDB ~= nil
@@ -71,6 +75,9 @@ local function OnEvent(_, event, arg1, ...)
         if ns.GearCompare then
             ns.GearCompare:ScanBags()
         end
+        if ns.StatEngine then
+            ns.StatEngine.Refresh()
+        end
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
             if event == "PLAYER_EQUIPMENT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
@@ -102,11 +109,24 @@ local function OnEvent(_, event, arg1, ...)
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() and ns.MainFrame.state.selectedTab == "COMPARE" then
             ns.MainFrame:Refresh(false)
         end
-    elseif event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
+    elseif event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED"
+        or event == "TRAIT_NODE_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
         Log("INFO", "Core", "%s - re-detecting spec", event)
         ns.PlayerState:DetectPlayerSpec()
+        if ns.StatEngine then
+            ns.StatEngine.Refresh()
+        end
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
+        end
+    elseif event == "UNIT_STATS" or event == "UNIT_AURA" or event == "UPDATE_SHAPESHIFT_FORM" then
+        if arg1 == "player" or arg1 == nil then
+            if ns.StatEngine then
+                ns.StatEngine.Refresh()
+            end
+            if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() and ns.MainFrame.state.selectedTab == "COMPARE" then
+                ns.MainFrame:Refresh(false)
+            end
         end
     end
 end
