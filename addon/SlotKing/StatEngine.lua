@@ -258,6 +258,7 @@ function StatEngine.RefreshTalentState(opts)
     end
 
     local inCat = includeBuffs and AuraActive(768)
+    local inBear = includeBuffs and (AuraActive(5487) or AuraActive(9634))
     local state = {
         classFile = classFile,
         race = race,
@@ -267,6 +268,7 @@ function StatEngine.RefreshTalentState(opts)
         mult = mult,
         convert = convert,
         inCat = inCat,
+        inBear = inBear,
         includeActiveBuffs = includeBuffs and true or false,
         dualWield = false,
     }
@@ -364,10 +366,20 @@ function StatEngine.ReadLiveBaseline()
     if block then stats.BLOCK = block end
 
     if GetManaRegen then
-        local baseRegen = SafeNumber(SafeCall(GetManaRegen))
-        if baseRegen then
-            stats.MP5 = baseRegen * 5
+        -- Character sheet shows casting regen (second return) as the main MP5 value.
+        local baseRegen, castingRegen = SafeCall(GetManaRegen)
+        local rate = SafeNumber(castingRegen) or SafeNumber(baseRegen)
+        if rate then
+            stats.MP5 = math.floor(rate * 5 + 1e-6)
         end
+    end
+    if GetHitModifier then
+        local hit = SafeNumber(SafeCall(GetHitModifier))
+        if hit then stats.HIT = hit end
+    end
+    if GetSpellHitModifier then
+        local spellHit = SafeNumber(SafeCall(GetSpellHitModifier))
+        if spellHit then stats.SPELL_HIT = spellHit end
     end
 
     if GetExpertise then
@@ -453,6 +465,8 @@ function StatEngine.ParseBuffTooltipLines(lines)
         if n then parsed.flat.SPELL_POWER = (parsed.flat.SPELL_POWER or 0) + tonumber(n) end
         n = string.match(text, "[Ii]ncreases armor by (%d+)") or string.match(text, "%+(%d+) Armor")
         if n then parsed.armor = parsed.armor + tonumber(n) end
+        n = string.match(text, "[Ii]ncreases armor by (%d+)%%") or string.match(text, "[Aa]rmor increased by (%d+)%%")
+        if n then parsed.pct.ARMOR = (parsed.pct.ARMOR or 0) + tonumber(n) / 100 end
         n = string.match(text, "(%d+) mana per 5")
         if n then parsed.mp5 = parsed.mp5 + tonumber(n) end
         n = string.match(text, "[Ii]ncreases health by (%d+)") or string.match(text, "%+(%d+) Health")
@@ -598,7 +612,17 @@ function StatEngine.CollectActiveBuffEffects()
         end
     end
 
-    if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        local i = 1
+        while i <= 80 do
+            local data = SafeCall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if type(data) ~= "table" then
+                break
+            end
+            consider(SafeNumber(data.spellId) or data.spellId, data.name, i)
+            i = i + 1
+        end
+    elseif C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
         local i = 1
         while i <= 80 do
             local data = SafeCall(C_UnitAuras.GetBuffDataByIndex, "player", i)
@@ -650,7 +674,7 @@ function StatEngine.StripActiveBuffs(stats, talentState)
         local flat = effects.flat[key] or 0
         unbuffed = unbuffed - flat * (talentMult[key] or 1)
         if unbuffed < 0 then unbuffed = 0 end
-        stats[key] = unbuffed
+        stats[key] = math.floor(unbuffed + 1e-6)
     end
 
     local dStr = (stats.STRENGTH or 0) - livePrimary.STRENGTH
@@ -769,7 +793,7 @@ local function StatDelta(newStats, oldStats, key)
     return ((newStats and newStats[key]) or 0) - ((oldStats and oldStats[key]) or 0)
 end
 
-function StatEngine.ComputeAdjustedDelta(newStats, oldStats, talentState)
+function StatEngine.ComputeAdjustedDelta(newStats, oldStats, talentState, baseline)
     talentState = talentState or StatEngine.GetTalentState()
     local forever = Forever()
     local classFile = talentState.classFile or PlayerClass()
@@ -789,6 +813,19 @@ function StatEngine.ComputeAdjustedDelta(newStats, oldStats, talentState)
     d.STAMINA = scaledPrimary("STAMINA")
     d.INTELLECT = scaledPrimary("INTELLECT")
     d.SPIRIT = scaledPrimary("SPIRIT")
+    -- Attributes are floored on the sheet. Swap deltas use floor(after) - floor(before),
+    -- and derived stats consume that floored attribute change.
+    if baseline then
+        for _, key in ipairs(PRIMARY_STATS) do
+            local before = baseline[key] or 0
+            local after = math.floor(before + (d[key] or 0) + 1e-6)
+            d[key] = after - math.floor(before + 1e-6)
+        end
+    else
+        for _, key in ipairs(PRIMARY_STATS) do
+            d[key] = math.floor((d[key] or 0) + ((d[key] or 0) >= 0 and 1e-6 or -1e-6))
+        end
+    end
 
     local healthMult = mult.HEALTH or 1
     local manaMult = mult.MANA or 1
@@ -808,7 +845,12 @@ function StatEngine.ComputeAdjustedDelta(newStats, oldStats, talentState)
     if classFile == "DRUID" and talentState.inCat then
         apPerAgi = apPerAgi + 1
     end
+    local feralDelta = 0
+    if talentState.inCat or talentState.inBear then
+        feralDelta = StatDelta(newStats, oldStats, "FERAL_AP")
+    end
     d.ATTACK_POWER = StatDelta(newStats, oldStats, "ATTACK_POWER")
+        + feralDelta
         + d.STRENGTH * apPerStr
         + d.AGILITY * apPerAgi
         + d.INTELLECT * (convert.INT_TO_AP or 0)
@@ -859,7 +901,12 @@ function StatEngine.ComputeAdjustedDelta(newStats, oldStats, talentState)
     local bvMult = mult.BLOCK_VALUE or 1
     d.BLOCK_VALUE = StatDelta(newStats, oldStats, "BLOCK_VALUE") * bvMult
     if forever.CAN_BLOCK and forever.CAN_BLOCK[classFile] then
-        d.BLOCK_VALUE = d.BLOCK_VALUE + d.STRENGTH * (forever.BLOCK_VALUE_PER_STRENGTH or 0.05) * bvMult
+        -- Sheet block value from Strength is floor(Strength / 20).
+        local beforeStr = baseline and baseline.STRENGTH or 0
+        local afterStr = beforeStr + (d.STRENGTH or 0)
+        local beforeBV = math.floor(beforeStr / 20)
+        local afterBV = math.floor(afterStr / 20)
+        d.BLOCK_VALUE = d.BLOCK_VALUE + (afterBV - beforeBV) * bvMult
     end
 
     -- Expertise is a flat percent. No talent or primary-stat multiplier.

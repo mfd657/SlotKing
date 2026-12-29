@@ -1062,15 +1062,15 @@ GC:SetSlotItem(1, 252605, "item:252605:0:0:0:0:0:0:0", "BIS")
 cmp = GC:GetStatComparison()
 expect(cmp.mode == "live", "comparison uses live baseline mode")
 expect(cmp.equipped.INTELLECT == 150, "equipped column shows live intellect 150")
--- raw item delta +14 Int * 1.10 talent = +15.4
-expect(math.abs((cmp.compare.INTELLECT or 0) - 165.4) < 0.05, "compare intellect is live + scaled delta (got " .. tostring(cmp.compare.INTELLECT) .. ")")
+-- raw item delta +14 Int * 1.10 talent = +15.4, then floor(150+15.4)-150 = +15
+expect(cmp.compare.INTELLECT == 165, "compare intellect is floored live + scaled delta (got " .. tostring(cmp.compare.INTELLECT) .. ")")
 local intelLive
 for _, line in ipairs(cmp.lines) do
     if line.key == "INTELLECT" then intelLive = line end
 end
-expect(intelLive and math.abs(intelLive.delta - 15.4) < 0.05, "intellect delta is talent-scaled +15.4")
--- Champion of the Light: +15.4 Int * 0.60 = +9.24 SP
-expect(math.abs((cmp.compare.SPELL_POWER or 0) - (120 + 15.4 * 0.60)) < 0.1, "Champion of the Light adds Int delta to spell power")
+expect(intelLive and intelLive.delta == 15, "intellect delta is floored talent-scaled +15")
+-- Champion of the Light uses the floored Int delta: +15 * 0.60 = +9
+expect(math.abs((cmp.compare.SPELL_POWER or 0) - 129) < 0.1, "Champion of the Light adds floored Int delta to spell power")
 -- Stamina unchanged, health unchanged from sta; helm sta is 8 vs 8
 expect(cmp.equipped.HEALTH == 3500, "equipped health is live UnitHealthMax")
 -- Armor item delta +20, plus any agi; live armor 2500
@@ -1106,7 +1106,7 @@ expect(ns.StatEngine.liveBaseline.INTELLECT == 150, "buffed mode keeps live inte
 GC.SetIncludeActiveBuffs(false)
 ns.StatEngine.Refresh()
 expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.10) < 0.001, "unbuffed mode keeps Divine Intellect and drops Kings")
-expect(math.abs((ns.StatEngine.liveBaseline.INTELLECT or 0) - (150 / 1.10)) < 0.05, "unbuffed intellect divides out Kings +10% (got " .. tostring(ns.StatEngine.liveBaseline.INTELLECT) .. ")")
+expect(ns.StatEngine.liveBaseline.INTELLECT == 136, "unbuffed intellect divides out Kings +10% and floors (got " .. tostring(ns.StatEngine.liveBaseline.INTELLECT) .. ")")
 GC:ResetToEquipped()
 GC:SetSlotItem(1, 252605, "item:252605:0:0:0:0:0:0:0", "BIS")
 cmp = GC:GetStatComparison()
@@ -1115,7 +1115,7 @@ local intelUnbuff
 for _, line in ipairs(cmp.lines) do
     if line.key == "INTELLECT" then intelUnbuff = line end
 end
-expect(intelUnbuff and math.abs(intelUnbuff.delta - 15.4) < 0.05, "unbuffed swap delta excludes Kings (got " .. tostring(intelUnbuff and intelUnbuff.delta) .. ")")
+expect(intelUnbuff and intelUnbuff.delta == 15, "unbuffed swap delta excludes Kings and floors (got " .. tostring(intelUnbuff and intelUnbuff.delta) .. ")")
 
 -- Flat buffs: Arcane Intellect, Fortitude, Blessing of Might
 -- Live sheet includes AI +31 * 1.10 talent, Fort +54 sta, Might +185 AP
@@ -1239,18 +1239,18 @@ cmp = GC:GetStatComparison()
 expect(cmp.mode == "live", "Holy Paladin comparison uses live baseline")
 local holyInt
 for _, line in ipairs(cmp.lines) do if line.key == "INTELLECT" then holyInt = line end end
-expect(holyInt and math.abs(holyInt.delta - 16.94) < 0.02, "Holy Paladin Kings-on Int delta is 14*1.21=16.94 (got " .. tostring(holyInt and holyInt.delta) .. ")")
-expect(math.abs((cmp.compare.INTELLECT or 0) - (150 + 16.94)) < 0.02, "Holy Paladin Kings-on compare Int is 166.94")
-expect(math.abs((cmp.compare.SPELL_POWER or 0) - (120 + 16.94 * 0.60)) < 0.05, "Holy Paladin Kings-on SP includes Champion 60% of scaled Int")
-expect(math.abs((cmp.compare.MANA or 0) - (4000 + 16.94 * 15)) < 0.2, "Holy Paladin Kings-on Mana uses scaled Int * 15")
-expect(math.abs((cmp.compare.SPELL_CRIT or 0) - (4.2 + 16.94 * 0.0167)) < 0.02, "Holy Paladin Kings-on Spell Crit uses scaled Int")
+expect(holyInt and holyInt.delta == 16, "Holy Paladin Kings-on Int delta is floor(150+14*1.21)-150 = 16 (got " .. tostring(holyInt and holyInt.delta) .. ")")
+expect(cmp.compare.INTELLECT == 166, "Holy Paladin Kings-on compare Int is 166")
+expect(math.abs((cmp.compare.SPELL_POWER or 0) - (120 + 16 * 0.60)) < 0.05, "Holy Paladin Kings-on SP includes Champion 60% of floored Int")
+expect(cmp.compare.MANA == 4000 + 16 * 15, "Holy Paladin Kings-on Mana uses floored Int * 15")
+expect(math.abs((cmp.compare.SPELL_CRIT or 0) - (4.2 + 16 * 0.0167)) < 0.02, "Holy Paladin Kings-on Spell Crit uses floored Int")
 
 GC.SetIncludeActiveBuffs(false)
 cmp = GC:GetStatComparison()
 holyInt = nil
 for _, line in ipairs(cmp.lines) do if line.key == "INTELLECT" then holyInt = line end end
-expect(math.abs((cmp.equipped.INTELLECT or 0) - (150 / 1.10)) < 0.05, "Holy Paladin Kings-off equipped Int is 150/1.10")
-expect(holyInt and math.abs(holyInt.delta - 15.4) < 0.02, "Holy Paladin Kings-off Int delta is 14*1.10=15.4 (got " .. tostring(holyInt and holyInt.delta) .. ")")
+expect(cmp.equipped.INTELLECT == 136, "Holy Paladin Kings-off equipped Int is floor(150/1.10)=136")
+expect(holyInt and holyInt.delta == 15, "Holy Paladin Kings-off Int delta is floor(136+14*1.10)-136 = 15 (got " .. tostring(holyInt and holyInt.delta) .. ")")
 expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.10) < 0.001, "Kings-off multiplier keeps Divine Intellect only")
 
 -- Kings + Arcane Intellect strip order: live = (raw+AI)*talent*Kings
@@ -1394,8 +1394,8 @@ GC:SetSlotItem(1, 83003, "item:83003:0:0:0:0:0:0:0", "BIS")
 local setLost = GC.SetBonusStatsForLoadout(GC.loadout)
 expect((setLost.SPELL_POWER or 0) == 0, "breaking 2pc removes the set spell power")
 cmp = GC:GetStatComparison()
--- Int delta (18-12)*1.10 = 6.6; Champion SP = 6.6*0.60 = 3.96; set loss = -20
-expect(math.abs((cmp.compare.SPELL_POWER or 0) - (100 - 20 + 3.96)) < 0.05, "losing 2pc set bonus subtracts 20 SP and keeps Champion conversion (got " .. tostring(cmp.compare.SPELL_POWER) .. ")")
+-- Int delta floor(150+6*1.10)-150 = 6; Champion SP = 6*0.60 = 3.6; set loss = -20
+expect(math.abs((cmp.compare.SPELL_POWER or 0) - (100 - 20 + 3.6)) < 0.05, "losing 2pc set bonus subtracts 20 SP and keeps Champion conversion (got " .. tostring(cmp.compare.SPELL_POWER) .. ")")
 
 -- Stale cache: buff change is picked up on the next comparison without a manual Refresh
 MOCK_AURA_LIST = nil
@@ -1409,6 +1409,58 @@ expect(math.abs((ns.StatEngine.talentState.mult.INTELLECT or 1) - 1.21) < 0.001,
 expect(GC.IsSearchQuality(3) and GC.IsSearchQuality(4), "search still limited to blue/purple")
 expect(not GC.IsSearchQuality(2) and not GC.IsSearchQuality(5), "green and legendary stay excluded")
 expect(GC.SEARCH_PAGE_SIZE == 15, "search page size remains 15")
+
+-- Rating vs percent: tooltip 1% hit must win over API rating 10
+MOCK_ITEM_DB[84001] = { name = "Hit Ring", quality = 4, ilvl = 60, equipLoc = "INVTYPE_FINGER", itemType = "Armor", subType = "Miscellaneous", classID = 4, subclassID = 0 }
+MOCK_ITEM_STATS[84001] = { ITEM_MOD_HIT_RATING_SHORT = 10, ITEM_MOD_HIT_MELEE_RATING_SHORT = 10 }
+MOCK_TOOLTIPS[84001] = { "Hit Ring", "Equip: Improves your chance to hit by 1%." }
+local hitStats = GC.GetItemStatsTable(84001, "item:84001:0:0:0:0:0:0:0")
+expect(hitStats.HIT == 1, "tooltip 1% hit is not replaced by API rating 10 (got " .. tostring(hitStats.HIT) .. ")")
+MOCK_TOOLTIPS[84001] = nil
+hitStats = GC.GetItemStatsTable(84001, "item:84001:0:0:0:0:0:0:0")
+expect(math.abs((hitStats.HIT or 0) - 1) < 0.001, "API hit rating 10 converts to 1% when tooltip is missing (got " .. tostring(hitStats.HIT) .. ")")
+
+-- Active set bonus shown as "Set:" without "(N)"
+MOCK_TOOLTIPS[83001] = {
+    "Lawbringer Armor (2/8)",
+    "+12 Intellect",
+    "Set: +20 Spell Power.",
+}
+MOCK_TOOLTIPS[83002] = {
+    "Lawbringer Armor (2/8)",
+    "+10 Intellect",
+    "Set: +20 Spell Power.",
+}
+equipped[1] = 83001
+equipped[3] = 83002
+GC.initialized = false
+GC:ResetToEquipped()
+local activeSet = GC.SetBonusStatsForLoadout(GC.loadout)
+expect((activeSet.SPELL_POWER or 0) == 20, "active Set: line without (N) still counts the worn bonus (got " .. tostring(activeSet.SPELL_POWER) .. ")")
+
+-- Gray socket bonus is ignored
+local graySocket = GC.ParseTooltipLines({ "|cff808080Socket Bonus: +4 Strength|r", "+8 Stamina" })
+expect(graySocket.STRENGTH == nil and graySocket.STAMINA == 8, "inactive gray socket bonus is not counted")
+local liveSocket = GC.ParseTooltipLines({ "Socket Bonus: +4 Strength" })
+expect(liveSocket.STRENGTH == 4, "active socket bonus is counted")
+
+-- MP5 baseline uses casting regen, the sheet's main value
+function GetManaRegen() return 12, 4 end
+function UnitStat(_, idx)
+    local vals = { [1] = 80, [2] = 50, [3] = 200, [4] = 150, [5] = 90 }
+    return vals[idx], vals[idx]
+end
+ns.StatEngine.Refresh({ includeActiveBuffs = true })
+expect(ns.StatEngine.liveBaseline.MP5 == 20, "MP5 baseline is casting regen 4 * 5 = 20 (got " .. tostring(ns.StatEngine.liveBaseline.MP5) .. ")")
+
+-- Inspiration armor percent is stripped when buffs are off
+MOCK_AURA_LIST = { { id = 14893, name = "Inspiration" } }
+function UnitArmor() return 2000, 2500 end
+GC.SetIncludeActiveBuffs(false)
+ns.StatEngine.Refresh({ includeActiveBuffs = false })
+expect(math.abs((ns.StatEngine.liveBaseline.ARMOR or 0) - 2000) < 0.2, "unbuffed armor divides out Inspiration +25% (got " .. tostring(ns.StatEngine.liveBaseline.ARMOR) .. ")")
+MOCK_AURA_LIST = nil
+GC.SetIncludeActiveBuffs(true)
 
 -- Restore mocks so later runs stay isolated
 MOCK_SECRET = {}

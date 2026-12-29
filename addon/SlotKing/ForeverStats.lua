@@ -243,6 +243,10 @@ ForeverStats.ACTIVE_BUFFS = {
     [12976] = { name = "Last Stand", pct = { HEALTH = 0.30 } },
     [15271] = { name = "Spirit Tap", pct = { SPIRIT = 1.00 } },
     [12328] = { name = "Death Wish", pct = { ARMOR = -0.20 } },
+    [14893] = { name = "Inspiration", group = "ArmorBuff", pct = { ARMOR = 0.25 } },
+    [15363] = { name = "Inspiration", group = "ArmorBuff", pct = { ARMOR = 0.25 } },
+    [16177] = { name = "Ancestral Fortitude", group = "ArmorBuff", pct = { ARMOR = 0.25 } },
+    [16237] = { name = "Ancestral Fortitude", group = "ArmorBuff", pct = { ARMOR = 0.25 } },
     [5487] = { name = "Bear Form", group = "Form", pct = { ARMOR = 1.80 } },
     [9634] = { name = "Dire Bear Form", group = "Form", pct = { ARMOR = 3.60 } },
     [24858] = { name = "Moonkin Form", group = "Form", pct = { ARMOR = 3.60 } },
@@ -281,6 +285,8 @@ ForeverStats.BUFF_NAMES = {
     ["Dire Bear Form"] = ForeverStats.ACTIVE_BUFFS[9634],
     ["Moonkin Form"] = ForeverStats.ACTIVE_BUFFS[24858],
     ["Cat Form"] = ForeverStats.ACTIVE_BUFFS[768],
+    ["Inspiration"] = ForeverStats.ACTIVE_BUFFS[14893],
+    ["Ancestral Fortitude"] = ForeverStats.ACTIVE_BUFFS[16177],
 }
 
 function ForeverStats.LookupBuff(spellID, name)

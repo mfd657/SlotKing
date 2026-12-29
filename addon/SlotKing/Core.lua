@@ -36,6 +36,7 @@ eventFrame:RegisterEvent("TRAIT_NODE_CHANGED")
 eventFrame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 eventFrame:RegisterEvent("UNIT_STATS")
 eventFrame:RegisterEvent("UNIT_AURA")
+eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 
 local function OnAddonLoaded()
     local existed = SlotKingDB ~= nil
@@ -118,7 +119,7 @@ local function OnEvent(_, event, arg1, ...)
         if ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then
             ns.MainFrame:Refresh(false)
         end
-    elseif event == "UNIT_STATS" or event == "UNIT_AURA" then
+    elseif event == "UNIT_STATS" or event == "UNIT_AURA" or event == "UPDATE_SHAPESHIFT_FORM" then
         if arg1 == "player" or arg1 == nil then
             if ns.StatEngine then
                 ns.StatEngine.Refresh()

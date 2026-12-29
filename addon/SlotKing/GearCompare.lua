@@ -210,10 +210,13 @@ local GETITEMSTATS_MAP = {
     ITEM_MOD_SPELL_HEALING_DONE_SHORT = "HEALING",
     ITEM_MOD_SPELL_HEALING_DONE = "HEALING",
     ITEM_MOD_HIT_RATING_SHORT = "HIT",
+    ITEM_MOD_HIT_MELEE_RATING_SHORT = "HIT",
     ITEM_MOD_HIT_SPELL_RATING_SHORT = "SPELL_HIT",
     ITEM_MOD_CRIT_RATING_SHORT = "CRIT",
+    ITEM_MOD_CRIT_MELEE_RATING_SHORT = "CRIT",
     ITEM_MOD_CRIT_SPELL_RATING_SHORT = "SPELL_CRIT",
     ITEM_MOD_HASTE_RATING_SHORT = "HASTE",
+    ITEM_MOD_HASTE_MELEE_RATING_SHORT = "HASTE",
     ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "DEFENSE",
     ITEM_MOD_DODGE_RATING_SHORT = "DODGE",
     ITEM_MOD_PARRY_RATING_SHORT = "PARRY",
@@ -225,7 +228,7 @@ local GETITEMSTATS_MAP = {
     ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT = "ARMOR_PEN",
     ITEM_MOD_EXPERTISE_RATING_SHORT = "EXPERTISE",
     ITEM_MOD_EXPERTISE_RATING = "EXPERTISE",
-    ITEM_MOD_FERAL_ATTACK_POWER_SHORT = "ATTACK_POWER",
+    ITEM_MOD_FERAL_ATTACK_POWER_SHORT = "FERAL_AP",
     ITEM_MOD_HEALTH_SHORT = "HEALTH",
     ITEM_MOD_MANA_SHORT = "MANA",
     RESISTANCE2_NAME = "FIRE_RES",
@@ -1782,6 +1785,8 @@ function GearCompare.ParseTooltipLines(lines)
         -- Set bonus lines are applied once per set in SumLoadout, not per item tooltip.
         if string.find(text, "Set:", 1, true) or string.match(text, "^%(%d+%)%s*Set:") then
             -- skip
+        elseif string.match(text, "^Socket Bonus:") and string.find(tostring(line), "|cff808080", 1, true) then
+            -- Inactive socket bonus: empty socket or wrong gem color.
         else
         local socket = string.match(text, "^Socket Bonus:%s*(.+)$")
         if socket then
@@ -1901,12 +1906,12 @@ function GearCompare.ScanTooltipStats(item)
     for i = 1, count do
         local fs = _G["SlotKingScanTooltipTextLeft" .. i]
         local text = fs and fs.GetText and fs:GetText()
-        if text then
+        if text and not (issecretvalue and issecretvalue(text)) then
             lines[#lines + 1] = text
         end
         local fsR = _G["SlotKingScanTooltipTextRight" .. i]
         local textR = fsR and fsR.GetText and fsR:GetText()
-        if textR then
+        if textR and not (issecretvalue and issecretvalue(textR)) then
             lines[#lines + 1] = textR
         end
     end
@@ -1923,19 +1928,26 @@ function GearCompare.ScanTooltipLines(item)
 end
 
 function GearCompare.ParseSetFromLines(lines)
-    local setName, bonuses = nil, {}
+    local setName, bonuses, setHave = nil, {}, nil
     if type(lines) ~= "table" then
         return nil, bonuses
     end
     for _, line in ipairs(lines) do
         local text = StripColors(line)
-        local name = string.match(text, "^(.-) %(%d+/%d+%)$")
+        local name, have = string.match(text, "^(.-) %((%d+)/%d+%)$")
         if name and name ~= "" and not string.find(name, "Set", 1, true) then
             setName = name
+            setHave = tonumber(have)
         end
         local threshold, bonus = string.match(text, "^%((%d+)%) Set:%s*(.+)$")
         if threshold and bonus then
             bonuses[#bonuses + 1] = { threshold = tonumber(threshold), text = bonus }
+        else
+            -- ForeverGearScale: an active bonus can show as "Set: ..." without "(N)".
+            local active = string.match(text, "^Set:%s*(.+)$")
+            if active and active ~= "" then
+                bonuses[#bonuses + 1] = { threshold = setHave or 2, text = active }
+            end
         end
     end
     return setName, bonuses
@@ -1981,6 +1993,29 @@ function GearCompare.SetBonusStatsForLoadout(loadout)
     return totals
 end
 
+-- Forever tooltips show hit/crit/haste/expertise as percents, but GetItemStats
+-- keys are still named *_RATING. Convert whole-number ratings; leave values that
+-- already look like percents alone.
+local RATING_PER_PERCENT = {
+    HIT = 10, SPELL_HIT = 10, CRIT = 14, SPELL_CRIT = 14, HASTE = 10,
+    DODGE = 10, PARRY = 10, EXPERTISE = 10,
+}
+local PERCENT_STATS = {
+    HIT = true, SPELL_HIT = true, CRIT = true, SPELL_CRIT = true, HASTE = true,
+    DODGE = true, PARRY = true, BLOCK = true, EXPERTISE = true,
+}
+
+function GearCompare.NormalizeApiStat(key, value)
+    local per = RATING_PER_PERCENT[key]
+    if not per or type(value) ~= "number" then
+        return value
+    end
+    if value >= 3 and math.floor(value) == value then
+        return value / per
+    end
+    return value
+end
+
 local function CollectGetItemStats(item)
     local collected = {}
     local raw = nil
@@ -2007,12 +2042,12 @@ local function CollectGetItemStats(item)
     for statKey, value in pairs(raw) do
         local mapped = GETITEMSTATS_MAP[statKey]
         if mapped and type(value) == "number" then
-            if mapped == "EXPERTISE" then
-                -- Forever stores Expertise as rating (10 rating = 1%). Tooltips show percent.
-                -- Ratings of 3+ are whole numbers; percents on items are usually <= 2.0.
-                if value >= 3 and math.floor(value) == value then
-                    value = value / 10
-                end
+            value = GearCompare.NormalizeApiStat(mapped, value)
+            -- Generic and melee rating keys can both appear; keep the larger, do not sum.
+            if collected[mapped] and value < collected[mapped] then
+                value = collected[mapped]
+            elseif collected[mapped] then
+                collected[mapped] = nil
             end
             AddStat(collected, mapped, value)
         end
@@ -2141,13 +2176,14 @@ function GearCompare.GetItemStatsTable(itemID, itemLink, opts)
     local tipStats = GearCompare.ScanTooltipStats(item)
     local stats = {}
     local tipHasStats = next(tipStats) ~= nil
-    if tipHasStats then
+        if tipHasStats then
         -- Full item-link tooltips include gems, enchants, and socket bonuses.
+        -- Percent stats stay on the tooltip value: a larger API rating must not replace 1% with 10.
         MergePreferHigher(stats, tipStats)
         for key, value in pairs(apiStats) do
             if stats[key] == nil then
                 stats[key] = value
-            elseif key ~= "EXPERTISE" and type(value) == "number" and value > stats[key] then
+            elseif not PERCENT_STATS[key] and type(value) == "number" and value > stats[key] then
                 stats[key] = value
             end
         end
@@ -2243,7 +2279,7 @@ function GearCompare:GetStatComparison()
                 equippedTotals[key] = value
             end
         end
-        local delta = ns.StatEngine.ComputeAdjustedDelta(compareGear, equippedGear, talentState)
+        local delta = ns.StatEngine.ComputeAdjustedDelta(compareGear, equippedGear, talentState, equippedTotals)
         compareTotals = ns.StatEngine.ApplyDelta(equippedTotals, delta)
         compareTotals._delta = delta
     else
