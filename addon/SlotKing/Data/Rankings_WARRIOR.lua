@@ -1342,6 +1342,7 @@ ns.Data.Rankings["WARRIOR"]["Fury"] = {
                 { id = 18520, rank = "Good" },
             },
             ["OFFHAND"] = {
+                { id = 276786, rank = "BiS" },
                 { id = 18202, rank = "BiS" },
                 { id = 278224, rank = "Great" },
                 { id = 22384, rank = "Great" },
