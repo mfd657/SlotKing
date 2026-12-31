@@ -2152,6 +2152,7 @@ ns.Data.Rankings["MAGE"]["Frost"] = {
             },
             ["WRIST"] = {
                 { id = 280208, rank = "BiS" },
+                { id = 278928, rank = "Great" },
                 { id = 278210, rank = "Great" },
                 { id = 226929, rank = "Great" },
                 { id = 19595, rank = "Great" },

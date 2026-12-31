@@ -2617,7 +2617,6 @@ ns.Data.Rankings["DRUID"]["Restoration"] = {
                 { id = 11819, rank = "Option" },
                 { id = 1713, rank = "Option" },
                 { id = 18637, rank = "Option" },
-                { id = 20525, rank = "Option" },
             },
             ["MAINHAND"] = {
                 { id = 278223, rank = "BiS" },
