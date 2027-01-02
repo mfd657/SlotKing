@@ -1,7 +1,7 @@
 local _, ns = ...
 
 ns.ADDON_NAME = "SlotKing"
-ns.VERSION = "0.2.16"
+ns.VERSION = "0.2.17"
 
 ns.THEME = {
     bgDark       = { 0.051, 0.059, 0.078, 0.97 }, -- #0d0f14
