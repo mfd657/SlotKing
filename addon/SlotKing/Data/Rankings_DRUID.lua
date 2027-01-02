@@ -2641,9 +2641,9 @@ ns.Data.Rankings["DRUID"]["Restoration"] = {
             ["OFFHAND"] = {
                 { id = 278157, rank = "BiS", faction = "Alliance" },
                 { id = 15805, rank = "Great" },
-                { id = 19312, rank = "Great" },
                 { id = 17067, rank = "Good" },
                 { id = 11928, rank = "Good" },
+                { id = 19312, rank = "Good" },
                 { id = 278405, rank = "Option" },
                 { id = 22319, rank = "Option" },
             },
